@@ -10,21 +10,14 @@ import java.io.IOException
 class NewPipeDownloader : Downloader() {
 
     @Throws(IOException::class, ReCaptchaException::class)
-    override fun execute(request: Request): Response = execute(request, emptyMap())
-
-    @Throws(IOException::class, ReCaptchaException::class)
-    override fun execute(request: Request, headers: Map<String, List<String>>): Response {
-        val httpMethod = request.httpMethod()
-        val url = request.url()
-        val data = request.dataToSend()
-
+    override fun execute(request: Request): Response {
         val builder = okhttp3.Request.Builder()
-            .method(httpMethod, data?.toRequestBody())
-            .url(url)
+            .method(request.httpMethod(), request.dataToSend()?.toRequestBody())
+            .url(request.url())
             .addHeader("User-Agent", USER_AGENT)
             .addHeader("Accept-Language", "ar,en;q=0.8")
 
-        for ((name, values) in headers) {
+        for ((name, values) in request.headers()) {
             if (values.size > 1) {
                 builder.removeHeader(name)
                 for (value in values) builder.addHeader(name, value)
@@ -33,18 +26,17 @@ class NewPipeDownloader : Downloader() {
             }
         }
 
-        val call = YouTubeHttp.client.newCall(builder.build())
-        call.execute().use { response ->
+        YouTubeHttp.client.newCall(builder.build()).execute().use { response ->
             val body = response.body?.string()
             if (response.code == 429) {
-                throw ReCaptchaException("reCaptcha challenge requested", url)
+                throw ReCaptchaException("reCaptcha challenge requested", request.url())
             }
             return Response(
                 response.code,
                 response.message,
+                response.headers.toMultimap(),
                 body,
-                response.header("Location"),
-                response.headers.toMultimap()
+                response.header("Location")
             )
         }
     }

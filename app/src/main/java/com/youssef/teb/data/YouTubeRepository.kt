@@ -20,7 +20,7 @@ object YouTubeRepository {
     const val CATEGORY_LIVE = "live"
     const val CATEGORY_PODCASTS = "trending_podcasts_episodes"
 
-    private val service get() = ServiceList.YouTube.service
+    private val service get() = ServiceList.YouTube
 
     private fun bestImage(images: List<Image>): String? =
         images.maxByOrNull { it.height }?.url
