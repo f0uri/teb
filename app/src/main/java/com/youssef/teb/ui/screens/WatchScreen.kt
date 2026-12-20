@@ -158,7 +158,9 @@ fun WatchScreen(vm: AppViewModel, videoId: String, onBack: () -> Unit, onOpen: (
                             fontWeight = FontWeight.Medium,
                             maxLines = 3,
                             overflow = TextOverflow.Ellipsis,
-                            textDirection = androidx.compose.ui.text.style.TextDirection.Content
+                            style = androidx.compose.ui.text.TextStyle(
+                        textDirection = androidx.compose.ui.text.style.TextDirection.Content
+                    )
                         )
                         Spacer(Modifier.height(6.dp))
                         val meta = metaLine(detail.item)

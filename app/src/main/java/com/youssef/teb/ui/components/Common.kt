@@ -209,7 +209,9 @@ fun VideoCard(item: VideoItem, onClick: () -> Unit) {
                     lineHeight = 20.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    textDirection = androidx.compose.ui.text.style.TextDirection.Content
+                    style = androidx.compose.ui.text.TextStyle(
+                        textDirection = androidx.compose.ui.text.style.TextDirection.Content
+                    )
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
