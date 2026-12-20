@@ -18,7 +18,9 @@ data class StreamOption(
     val audioUrl: String?,
     val muxedUrl: String?,
     val height: Int,
-    val userAgent: String? = null
+    val userAgent: String? = null,
+    /** Set when YouTube published no plain url and the only delivery path is SABR. */
+    val sabr: SabrPlan? = null
 )
 
 data class CommentItem(

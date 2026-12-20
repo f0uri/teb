@@ -124,7 +124,12 @@ object PlayerResolver {
         }
     }
 
-    private fun optionsOf(json: JSONObject, userAgent: String): List<StreamOption> {
+    private fun optionsOf(
+        json: JSONObject,
+        client: Client,
+        poToken: String?
+    ): List<StreamOption> {
+        val userAgent = client.userAgent
         val streaming = json.optJSONObject("streamingData") ?: return emptyList()
 
         // Live streams (and some premieres) only ship an HLS manifest.
@@ -180,7 +185,89 @@ object PlayerResolver {
                 out.add(StreamOption("${height}p", null, null, url, height, userAgent))
             }
         }
-        return out.sortedByDescending { it.height }
+        if (out.isNotEmpty()) return out.sortedByDescending { it.height }
+
+        // No plain url on any format: the only delivery path left is SABR.
+        sabrOption(json, client, poToken)?.let { return listOf(it) }
+        return out
+    }
+
+    /**
+     * Builds the SABR plan for a player response that ships `serverAbrStreamingUrl` instead
+     * of per-format urls. The streamer client id is the id of the client that produced this
+     * very response: the endpoint rejects a mismatched identity with `sabr.no_audio_selected`
+     * and zero segments (measured, see tools/sabr-probe/README.md).
+     */
+    private fun sabrOption(json: JSONObject, client: Client, poToken: String?): StreamOption? {
+        val streaming = json.optJSONObject("streamingData") ?: return null
+        val sabrUrl = streaming.optString("serverAbrStreamingUrl").takeIf { it.isNotBlank() } ?: return null
+        val ustreamer = json.optJSONObject("playerConfig")
+            ?.optJSONObject("mediaCommonConfig")
+            ?.optJSONObject("mediaUstreamerRequestConfig")
+            ?.optString("videoPlaybackUstreamerConfig")
+            ?.takeIf { it.isNotBlank() } ?: return null
+
+        val adaptive = streaming.optJSONArray("adaptiveFormats") ?: return null
+        val formats = ArrayList<SabrFormat>(adaptive.length())
+        for (index in 0 until adaptive.length()) {
+            val format = adaptive.optJSONObject(index) ?: continue
+            val itag = format.optInt("itag", 0)
+            if (itag <= 0) continue
+            formats.add(
+                SabrFormat(
+                    itag = itag,
+                    lastModified = format.optString("lastModified").toLongOrNull() ?: 0L,
+                    xtags = format.optString("xtags").takeIf { it.isNotBlank() },
+                    mime = format.optString("mimeType"),
+                    bitrate = format.optInt("bitrate", 0),
+                    width = format.optInt("width", 0),
+                    height = format.optInt("height", 0),
+                    audioTrackId = format.optJSONObject("audioTrack")?.optString("id")
+                        ?.takeIf { it.isNotBlank() }
+                )
+            )
+        }
+        if (formats.isEmpty()) return null
+
+        // Prefer H.264 video (widest device support) under 1080p, and AAC audio.
+        val video = formats
+            .filter { it.isVideo && it.height in 1..1080 }
+            .sortedWith(compareByDescending<SabrFormat> { it.mime.contains("avc1") }.thenByDescending { it.height })
+            .firstOrNull() ?: return null
+        val audio = formats
+            .filter { it.isAudio }
+            .sortedWith(compareByDescending<SabrFormat> { it.mime.contains("mp4a") }.thenByDescending { it.bitrate })
+            .firstOrNull()
+
+        val decodedConfig = runCatching {
+            val normalized = ustreamer.replace('-', '+').replace('_', '/')
+            val padded = normalized + "=".repeat((4 - normalized.length % 4) % 4)
+            android.util.Base64.decode(padded, android.util.Base64.DEFAULT)
+        }.getOrNull() ?: return null
+
+        return StreamOption(
+            label = "SABR " + video.height + "p",
+            videoUrl = null,
+            audioUrl = null,
+            muxedUrl = null,
+            height = video.height,
+            userAgent = client.userAgent,
+            sabr = SabrPlan(
+                videoId = json.optJSONObject("videoDetails")?.optString("videoId").orEmpty(),
+                clientName = client.name,
+                clientId = client.headerId.toIntOrNull() ?: 28,
+                clientVersion = client.version,
+                url = sabrUrl,
+                ustreamerConfig = decodedConfig,
+                formats = formats,
+                video = video,
+                audio = audio,
+                visitorData = json.optJSONObject("responseContext")?.optString("visitorData")
+                    ?.takeIf { it.isNotBlank() } ?: InnerTube.visitorId(),
+                userAgent = client.userAgent,
+                poToken = null
+            )
+        )
     }
 
     /**
@@ -243,9 +330,16 @@ object PlayerResolver {
                 continue
             }
 
-            val options = optionsOf(json, client.userAgent)
+            val options = optionsOf(json, client, poToken)
             if (options.isEmpty()) {
-                attempts.add(Attempt(client.name + "#" + round, "NO_STREAMS", "streamingData بلا روابط مباشرة"))
+                val streaming = json.optJSONObject("streamingData")
+                val why = when {
+                    streaming == null -> "بلا streamingData إطلاقاً (الفيديو محجوب قبل البث)"
+                    streaming.optString("serverAbrStreamingUrl").isNotBlank() ->
+                        "SABR متاح لكن إعداد ustreamer ناقص"
+                    else -> "streamingData بلا روابط وبلا SABR"
+                }
+                attempts.add(Attempt(client.name + "#" + round, "NO_STREAMS", why))
                 continue
             }
 

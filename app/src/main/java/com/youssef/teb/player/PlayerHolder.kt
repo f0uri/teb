@@ -7,12 +7,15 @@ import androidx.compose.runtime.setValue
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import com.youssef.teb.data.NewPipeDownloader
+import com.youssef.teb.data.SabrDataSource
+import com.youssef.teb.data.SabrSession
 import com.youssef.teb.data.StreamOption
 import com.youssef.teb.data.VideoItem
 import com.youssef.teb.data.YouTubeHttp
@@ -38,6 +41,7 @@ object PlayerHolder {
 
     private var options: List<StreamOption> = emptyList()
     private var index: Int = 0
+    private var sabr: SabrSession? = null
 
     fun init(context: Context) {
         if (exo != null) return
@@ -81,7 +85,7 @@ object PlayerHolder {
         val p = exo ?: return
         current = item
         error = null
-        options = list.filter { it.videoUrl != null || it.muxedUrl != null }
+        options = list.filter { it.videoUrl != null || it.muxedUrl != null || it.sabr != null }
         if (options.isEmpty()) {
             error = "لا توجد روابط تشغيل صالحة لهذا الفيديو."
             return
@@ -93,6 +97,33 @@ object PlayerHolder {
     private fun applySource(context: Context, opt: StreamOption) {
         val p = exo ?: return
         option = opt
+
+        // SABR: YouTube published no plain url, so both tracks come from the streaming
+        // endpoint through one session that demultiplexes by itag.
+        opt.sabr?.let { plan ->
+            sabr?.stop()
+            val session = SabrSession(plan)
+            sabr = session
+            val videoSource = ProgressiveMediaSource.Factory(
+                DataSource.Factory { SabrDataSource(session, audio = false) }
+            ).createMediaSource(MediaItem.fromUri("sabr://video"))
+            val source = if (plan.audio != null) {
+                val audioSource = ProgressiveMediaSource.Factory(
+                    DataSource.Factory { SabrDataSource(session, audio = true) }
+                ).createMediaSource(MediaItem.fromUri("sabr://audio"))
+                MergingMediaSource(videoSource, audioSource)
+            } else {
+                videoSource
+            }
+            p.stop()
+            p.setMediaSource(source)
+            p.prepare()
+            p.playWhenReady = true
+            p.setPlaybackSpeed(speed)
+            return
+        }
+        sabr?.stop()
+        sabr = null
 
         // googlevideo checks the client identity and the referer, so send the same user
         // agent that produced the URL plus a youtube referer.
@@ -154,6 +185,8 @@ object PlayerHolder {
     }
 
     fun stop() {
+        sabr?.stop()
+        sabr = null
         val p = exo ?: return
         p.stop()
         p.clearMediaItems()

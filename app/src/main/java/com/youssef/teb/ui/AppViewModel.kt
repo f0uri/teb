@@ -136,6 +136,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         diagnostics = "options=0"
                     )
                 } else {
+                    // Say on screen which delivery path was taken, so a screenshot from the
+                    // phone tells us whether a failure is upstream of SABR or inside it.
+                    val sabr = detail.options.firstOrNull()?.sabr
+                    if (sabr != null) {
+                        watch = watch.copy(
+                            diagnostics = "SABR: client=" + sabr.clientName + "(" + sabr.clientId + ")" +
+                                " video=" + sabr.video.itag + " audio=" + (sabr.audio?.itag ?: "-") +
+                                " formats=" + sabr.formats.size
+                        )
+                    }
                     PlayerHolder.play(getApplication<Application>(), detail.item, detail.options)
                 }
             }.onFailure { failure ->
