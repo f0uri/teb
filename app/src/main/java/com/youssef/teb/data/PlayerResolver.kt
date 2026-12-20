@@ -123,6 +123,12 @@ object PlayerResolver {
 
     private fun optionsOf(json: JSONObject, userAgent: String): List<StreamOption> {
         val streaming = json.optJSONObject("streamingData") ?: return emptyList()
+
+        // Live streams (and some premieres) only ship an HLS manifest.
+        val hls = streaming.optString("hlsManifestUrl").takeIf { it.isNotBlank() }
+        if (hls != null) {
+            return listOf(StreamOption("مباشر", null, null, hls, 0, userAgent))
+        }
         val adaptive = streaming.optJSONArray("adaptiveFormats")
         val muxed = streaming.optJSONArray("formats")
 
