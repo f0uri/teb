@@ -2,7 +2,6 @@ package com.youssef.teb.ui.screens
 
 import android.content.Intent
 import android.net.Uri
-import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -96,7 +95,7 @@ fun YouScreen(settings: Settings) {
                         runCatching {
                             context.startActivity(
                                 Intent(
-                                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                                     Uri.parse("package:" + context.packageName)
                                 ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             )
