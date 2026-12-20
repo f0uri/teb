@@ -124,6 +124,38 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openVideo(videoId: String) {
         watch = WatchState(loading = true)
+        // The web player is the real youtube.com player: it needs nothing from the native
+        // resolver, so the screen opens immediately instead of waiting on a chain of player
+        // requests. Metadata fills in behind it.
+        if (com.youssef.teb.player.WebPlayerMode.enabled) {
+            watch = WatchState(
+                loading = false,
+                detail = VideoDetail(
+                    item = VideoItem(
+                        id = videoId,
+                        title = "",
+                        channel = "",
+                        channelAvatar = null,
+                        views = 0,
+                        uploaded = null,
+                        uploadedAt = 0,
+                        duration = 0,
+                        thumbnail = null
+                    ),
+                    description = "",
+                    options = emptyList(),
+                    related = emptyList()
+                )
+            )
+            viewModelScope.launch {
+                val detail = runCatching { YouTubeRepository.video(videoId) }.getOrNull()
+                    ?: return@launch
+                val current = watch
+                if (current?.detail?.item?.id != videoId) return@launch
+                watch = current.copy(detail = detail.copy(options = emptyList()))
+            }
+            return
+        }
         viewModelScope.launch {
             val result = runCatching { YouTubeRepository.video(videoId) }
             result.onSuccess { detail ->

@@ -36,6 +36,24 @@ object WebPlayerMode {
     /** True when the watch screen should host the web player instead of the native one. */
     @Volatile
     var enabled: Boolean = true
+
+    /** Last console message from the page, for the diagnostics line. */
+    @Volatile
+    var lastConsole: String? = null
+}
+
+/**
+ * The honest WebView UA with only the "; wv" marker removed.
+ *
+ * Independent projects converge on this: keep the engine and version the WebView really
+ * reports and drop only the marker that announces "this is an embedded browser".
+ * Impersonating plain Chrome breaks the attestation in the other direction.
+ */
+private fun honestUserAgent(webView: WebView): String {
+    val base = runCatching { WebSettings.getDefaultUserAgent(webView.context) }
+        .getOrDefault("")
+        .ifBlank { MOBILE_UA }
+    return base.replace(Regex(";\\s*wv\\b"), "")
 }
 
 private const val MOBILE_UA =
@@ -59,7 +77,7 @@ fun YouTubeWebView(videoId: String, modifier: Modifier = Modifier) {
             settings.mediaPlaybackRequiresUserGesture = false
             settings.cacheMode = WebSettings.LOAD_DEFAULT
             settings.loadsImagesAutomatically = true
-            settings.userAgentString = MOBILE_UA
+            settings.userAgentString = honestUserAgent(this)
             settings.useWideViewPort = true
             settings.loadWithOverviewMode = true
             setBackgroundColor(android.graphics.Color.BLACK)
@@ -76,7 +94,14 @@ fun YouTubeWebView(videoId: String, modifier: Modifier = Modifier) {
                 if (script.isNotEmpty()) evaluateJavascript(script, null)
             }
 
-            webChromeClient = WebChromeClient()
+            webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
+                    // A CSP violation or a JS exception here is the difference between
+                    // "YouTube refused" and "our page is broken".
+                    WebPlayerMode.lastConsole = message.message().take(300)
+                    return true
+                }
+            }
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                     inject()
