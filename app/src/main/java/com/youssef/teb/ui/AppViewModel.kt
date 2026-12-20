@@ -140,7 +140,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     // phone tells us whether a failure is upstream of SABR or inside it.
                     val sabr = detail.options.firstOrNull()?.sabr
                     if (sabr != null) {
-                        watch = watch.copy(
+                        watch = watch?.copy(
                             diagnostics = "SABR: client=" + sabr.clientName + "(" + sabr.clientId + ")" +
                                 " video=" + sabr.video.itag + " audio=" + (sabr.audio?.itag ?: "-") +
                                 " formats=" + sabr.formats.size

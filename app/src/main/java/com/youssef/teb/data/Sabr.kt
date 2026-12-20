@@ -3,6 +3,7 @@ package com.youssef.teb.data
 import androidx.media3.common.C
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.TransferListener
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -265,14 +266,14 @@ class SabrSession(private val plan: SabrPlan) {
 
     private fun pump() {
         var requestNumber = 0
-        var playerTimeMs = 0L
+        var playerTimeMs = 1L
         try {
             while (!stopped) {
                 if (videoQueue.available + audioQueue.available > 24L * 1024 * 1024) {
                     Thread.sleep(250)
                     continue
                 }
-                val followUp = requestNumber > 0
+                val followUp = true
                 val body = buildRequest(followUp, playerTimeMs)
                 val url = withParameters(plan.url, requestNumber)
                 val request = Request.Builder()
@@ -371,7 +372,13 @@ class SabrSession(private val plan: SabrPlan) {
     private fun onMedia(headerId: Int, payload: ByteArray) {
         if (payload.isEmpty()) return
         val itag = headerItag[headerId] ?: return
-        val queue = if (plan.audio != null && itag == plan.audio.itag) audioQueue else videoQueue
+        val queue = when {
+            plan.audio != null && itag == plan.audio.itag -> audioQueue
+            itag == plan.video.itag -> videoQueue
+            // The server can also send a default format we did not select; dropping it keeps
+            // the byte stream handed to the extractor consistent.
+            else -> return
+        }
         queue.append(payload, 0, payload.size)
         mediaBytes += payload.size
         segmentCount++
@@ -462,6 +469,12 @@ class SabrDataSource(private val session: SabrSession, private val audio: Boolea
     private val queue: ByteQueue = if (audio) session.audioQueue else session.videoQueue
     private var position = 0L
     private var opened = false
+    private var listener: TransferListener? = null
+    private var listenerSpec: DataSpec? = null
+
+    override fun addTransferListener(transferListener: TransferListener) {
+        listener = transferListener
+    }
 
     override fun open(dataSpec: DataSpec): Long {
         session.start()
@@ -469,13 +482,18 @@ class SabrDataSource(private val session: SabrSession, private val audio: Boolea
             throw IOException("SABR: القفز غير مدعوم بعد (طلب الموضع ${dataSpec.position})")
         }
         opened = true
+        listenerSpec = dataSpec
         return C.LENGTH_UNSET.toLong()
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
         if (!opened) throw IOException("SABR: قراءة قبل الفتح")
         val read = queue.read(buffer, offset, length)
-        if (read > 0) position += read
+        if (read > 0) {
+            position += read
+            val spec = listenerSpec
+            if (spec != null) listener?.onBytesTransferred(this, spec, true, read)
+        }
         return read
     }
 
