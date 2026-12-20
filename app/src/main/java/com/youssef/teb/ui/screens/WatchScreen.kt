@@ -136,16 +136,39 @@ fun WatchScreen(vm: AppViewModel, videoId: String, onBack: () -> Unit, onOpen: (
                 item {
                     PlayerBlock(onBack = onBack)
                 }
-                val playerError = PlayerHolder.error
-                if (playerError != null) {
+                // Anything that stopped playback is shown here, with the raw per-client
+                // report and a one-tap copy so it can be sent back verbatim.
+                val problem = PlayerHolder.error ?: state?.error
+                val report = state?.diagnostics
+                if (problem != null) {
                     item {
-                        Text(
-                            text = playerError,
-                            color = p.dim,
-                            fontSize = 12.sp,
-                            lineHeight = 18.sp,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                        )
+                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                            Text(text = problem, color = p.text, fontSize = 13.sp, lineHeight = 19.sp)
+                            if (!report.isNullOrBlank()) {
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    text = report,
+                                    color = p.dim.copy(alpha = 0.8f),
+                                    fontSize = 10.sp,
+                                    lineHeight = 15.sp
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                Row {
+                                    CopyReportButton(report = report)
+                                    Spacer(Modifier.width(10.dp))
+                                    Pressable(onClick = { vm.openVideo(videoId) }, scale = 0.95f) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(18.dp))
+                                                .background(p.chip)
+                                                .padding(horizontal = 16.dp, vertical = 9.dp)
+                                        ) {
+                                            Text("إعادة المحاولة", color = p.text, fontSize = 13.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 item {

@@ -86,7 +86,7 @@ object PoToken {
         if (!posted.await()) return@withContext null
 
         var waited = 0
-        while (!ready && waited < 8000) {
+        while (!ready && waited < 3000) {
             delay(200)
             waited += 200
         }
@@ -104,6 +104,6 @@ object PoToken {
             )
         }
 
-        withTimeoutOrNull(25_000L) { deferred.await() }
+        withTimeoutOrNull(8_000L) { deferred.await() }
     }
 }
