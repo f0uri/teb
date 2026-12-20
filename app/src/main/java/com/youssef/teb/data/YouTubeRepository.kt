@@ -7,7 +7,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.Image
-import org.schabi.newpipe.extractor.comments.CommentsInfo
+import org.schabi.newpipe.extractor.comments.CommentsInfoItem
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
@@ -186,8 +186,10 @@ object YouTubeRepository {
 
     /** Comments through NewPipe's comments extractor (InnerTube moved them behind a payload store). */
     private fun comments(videoId: String): List<CommentItem> {
-        val info = CommentsInfo.getInfo(service, "https://www.youtube.com/watch?v=$videoId")
-        return info.items.mapNotNull { comment ->
+        val extractor = service.getCommentsExtractor("https://www.youtube.com/watch?v=$videoId")
+        extractor.fetchPage()
+        val page = extractor.initialPage
+        return page.items.filterIsInstance<CommentsInfoItem>().mapNotNull { comment ->
             val text = comment.commentText?.content.orEmpty()
             if (text.isBlank()) return@mapNotNull null
             CommentItem(
