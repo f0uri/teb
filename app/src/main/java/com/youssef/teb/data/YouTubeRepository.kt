@@ -195,7 +195,7 @@ object YouTubeRepository {
             CommentItem(
                 author = comment.uploaderName.orEmpty(),
                 text = text,
-                likes = comment.likeCount,
+                likes = comment.likeCount.toLong(),
                 age = comment.textualUploadDate
             )
         }
