@@ -15,7 +15,8 @@ android {
         applicationId = "com.youssef.teb"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
+        // versionCode mirrors the tag: vMAJOR.MINOR.PATCH -> MAJOR*10000 + MINOR*100 + PATCH
+        versionCode = 10000
         versionName = "1.0.0"
     }
 
