@@ -243,6 +243,13 @@ class SabrSession(private val plan: SabrPlan) {
         private set
     @Volatile var requestsMade: Int = 0
         private set
+    /** UMP part 58: 1 = clear, 2 = serves ~60s then loops. */
+    @Volatile var streamProtection: Int = -1
+        private set
+    @Volatile var initHeaders: Int = 0
+        private set
+    @Volatile var backoffMs: Int = -1
+        private set
 
     fun start() {
         if (worker != null) return
@@ -266,14 +273,17 @@ class SabrSession(private val plan: SabrPlan) {
 
     private fun pump() {
         var requestNumber = 0
-        var playerTimeMs = 1L
+        var playerTimeMs = 0L
         try {
             while (!stopped) {
                 if (videoQueue.available + audioQueue.available > 24L * 1024 * 1024) {
                     Thread.sleep(250)
                     continue
                 }
-                val followUp = true
+                // selected_format_ids (field 2) and the playback state stay EMPTY on the
+                // session's first request: claiming the formats are already initialised makes
+                // GVS skip the init segments, and the session then returns 0 segments.
+                val followUp = requestNumber > 0
                 val body = buildRequest(followUp, playerTimeMs)
                 val url = withParameters(plan.url, requestNumber)
                 val request = Request.Builder()
@@ -316,6 +326,20 @@ class SabrSession(private val plan: SabrPlan) {
                                 mediaInResponse += payload.size
                             }
                             22 -> source.skip(size.toLong())
+                            35 -> {
+                                val payload = source.readByteArray(size.toLong())
+                                runCatching {
+                                    Proto.readFields(payload).firstOrNull { it.number == 1 }
+                                        ?.varint?.let { if (it in 1..60_000) backoffMs = it.toInt() }
+                                }
+                            }
+                            58 -> {
+                                val payload = source.readByteArray(size.toLong())
+                                runCatching {
+                                    Proto.readFields(payload).firstOrNull { it.number == 1 }
+                                        ?.varint?.let { streamProtection = it.toInt() }
+                                }
+                            }
                             44 -> {
                                 val payload = source.readByteArray(size.toLong())
                                 fail("SABR_ERROR ${printable(payload)}")
@@ -328,8 +352,13 @@ class SabrSession(private val plan: SabrPlan) {
 
                 if (mediaInResponse == 0L) {
                     // Nothing more to read: either the video ended or the server declined.
-                    if (segmentCount == 0) fail("SABR: 0 segments (${plan.clientName}, clientId=${plan.clientId})")
-                    else {
+                    if (segmentCount == 0) {
+                        fail(
+                            "SABR: 0 segments (${plan.clientName}, clientId=${plan.clientId}" +
+                                ", init=$initHeaders, part58=$streamProtection" +
+                                (if (backoffMs > 0) ", backoff=${backoffMs}ms" else "") + ")"
+                        )
+                    } else {
                         videoQueue.close()
                         audioQueue.close()
                     }
@@ -364,6 +393,7 @@ class SabrSession(private val plan: SabrPlan) {
         }
         if (headerId < 0 || itag < 0) return
         headerItag[headerId] = itag
+        if (init) initHeaders++
         if (!init && startMs >= 0 && durationMs > 0) {
             trackEndMs[itag] = max(trackEndMs[itag] ?: 0L, startMs + durationMs)
         }
