@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.youssef.teb.data.FeedCache
 import com.youssef.teb.data.PlaybackBlockedException
 import com.youssef.teb.data.PlaybackUnavailableException
 import com.youssef.teb.data.ShortsFeed
@@ -76,12 +77,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun loadHome(category: String = home.category) {
-        home = home.copy(loading = true, error = false, category = category)
+        // Open on the cached head immediately, then refresh in the background.
+        val cached = if (home.items.isEmpty()) FeedCache.load() else emptyList()
+        home = home.copy(
+            loading = true,
+            error = false,
+            category = category,
+            items = if (cached.isNotEmpty()) cached else home.items
+        )
         YouTubeRepository.resetHomeFeed(category)
         viewModelScope.launch {
             val result = runCatching { YouTubeRepository.home(category) }
             home = result.fold(
                 onSuccess = {
+                    if (it.items.isNotEmpty()) FeedCache.save(it.items)
                     HomeState(
                         loading = false,
                         items = it.items,

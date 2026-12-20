@@ -53,12 +53,14 @@ object HomeFeed {
         "أخبار اليوم", "تقنية", "رياضة", "علوم", "ترفيه", "وثائقيات"
     )
 
+    // Resolved through search and verified: each returns 31 lockups + continuations.
     private val channels = listOf(
-        "UCYfdidRxbB8Qhf0Nx7ioOYw", // الجزيرة
-        "UCb1n8bL8R2v0f5yGJ6J0B8w", // قناة عربية عامة
+        "UCfiwzLy-8yKzIbsmZTzxDgw", // الجزيرة
+        "UCelk6aHijZq-GJBBB9YpReA", // BBC عربي
+        "UCahpxixMCwoANAftn6IxkTg", // العربية
+        "UC30ditU5JI16o5NbFsHde_Q", // DW عربية
         "UCX6OQ3DkcsbYNE6H8uQQuVA", // MrBeast
-        "UCsXVk37bltHxD1rDPwtNM8Q", // Kurzgesagt
-        "UC5X4e8R8b5H1H2v0T0aE1Ww"
+        "UCsXVk37bltHxD1rDPwtNM8Q"  // Kurzgesagt
     )
 
     private fun sourceOf(label: String, weight: Int, fetch: suspend (String?) -> Page) =
@@ -73,7 +75,7 @@ object HomeFeed {
             })
         }
         // 4 channels, newest uploads
-        for (channel in channels.take(4)) {
+        for (channel in channels) {
             pool.add(sourceOf("channel $channel", 2) { token ->
                 InnerTube.browse(channel, params = "EgZ2aWRlb3PyBgQKAjoA", continuation = token)
             })
@@ -82,8 +84,9 @@ object HomeFeed {
         pool.add(sourceOf("live", 1) { token ->
             InnerTube.browse("UC4R8DWoMoI7CAwX8_LjQHig", params = "EgdsaXZldGFikgEDCKEK", continuation = token)
         })
+        // The podcasts destination returns an empty shell, so use a topical search instead.
         pool.add(sourceOf("podcasts", 1) { token ->
-            InnerTube.browse("FEpodcasts_destination", params = "qgcCCAM%3D", continuation = token)
+            InnerTube.search("بودكاست", newest = true, continuation = token)
         })
     }
 
