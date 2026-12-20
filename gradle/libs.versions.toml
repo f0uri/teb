@@ -4,14 +4,14 @@
 [versions]
 agp = "8.13.2"                      # Group B: AGP >= 8.9.1 (آخر إصدار 8.x مستقر)
 kotlin = "2.3.21"                   # مع kotlin.plugin.compose بنفس النسخة
-composeBom = "2026.12.00"
-coreKtx = "1.19.1"
+composeBom = "2026.06.01"
+coreKtx = "1.18.0"
 splashscreen = "1.2.0"
 activityCompose = "1.13.1"
-lifecycle = "2.11.1"
+lifecycle = "2.10.0"
 navigation = "2.10.2"
 media3 = "1.11.1"
-coil = "3.7.0"
+coil = "3.5.0"
 okhttp = "4.12.1"
 coroutines = "1.11.0"
 # NewPipe Extractor v0.27.2 — commit كامل (2026-12-19)، JitPack build status = ok
