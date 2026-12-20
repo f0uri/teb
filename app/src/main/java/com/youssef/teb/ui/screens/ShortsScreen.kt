@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -85,6 +86,8 @@ fun ShortsScreen(vm: AppViewModel) {
         } else {
             val pagerState = rememberPagerState(pageCount = { state.items.size })
 
+            // One player serves every page, so the surface itself follows the finger:
+            // without this the pages move but the video stays put until the next one loads.
             AndroidView(
                 factory = { ctx ->
                     PlayerView(ctx).apply {
@@ -94,7 +97,11 @@ fun ShortsScreen(vm: AppViewModel) {
                 },
                 update = { view -> view.player = PlayerHolder.player() },
                 onRelease = { view -> view.player = null },
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        translationY = -pagerState.currentPageOffsetFraction * size.height
+                    }
             )
 
             LaunchedEffect(pagerState.currentPage) {
