@@ -19,7 +19,8 @@ data class HomeState(
     val loading: Boolean = false,
     val items: List<VideoItem> = emptyList(),
     val error: Boolean = false,
-    val category: String = YouTubeRepository.CATEGORY_ALL
+    val category: String = YouTubeRepository.CATEGORY_ALL,
+    val report: String? = null
 )
 
 data class SearchState(
@@ -60,7 +61,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val result = runCatching { YouTubeRepository.home(category) }
             home = result.fold(
-                onSuccess = { HomeState(loading = false, items = it, error = it.isEmpty(), category = category) },
+                onSuccess = {
+                    HomeState(
+                        loading = false,
+                        items = it.items,
+                        error = it.items.isEmpty(),
+                        category = category,
+                        report = it.report.ifBlank { null }
+                    )
+                },
                 onFailure = { HomeState(loading = false, items = emptyList(), error = true, category = category) }
             )
         }

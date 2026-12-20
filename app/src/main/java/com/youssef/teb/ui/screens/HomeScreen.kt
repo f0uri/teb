@@ -44,7 +44,10 @@ fun HomeScreen(vm: AppViewModel, onOpen: (String) -> Unit, onSearch: () -> Unit)
         ) {
             when {
                 state.items.isEmpty() && state.loading -> LoadingBox()
-                state.items.isEmpty() -> ErrorBox("تعذر تحميل الفيديوهات") { vm.loadHome() }
+                state.items.isEmpty() -> ErrorBox(
+                    message = "تعذر تحميل الفيديوهات",
+                    detail = state.report
+                ) { vm.loadHome() }
                 else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
                     items(state.items, key = { it.id }) { item ->
                         VideoCard(item) { onOpen(item.id) }

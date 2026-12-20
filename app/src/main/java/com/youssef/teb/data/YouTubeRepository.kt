@@ -52,29 +52,76 @@ object YouTubeRepository {
         Page(page.items.filterIsInstance<StreamInfoItem>().map(::toItem), page.nextPage)
     }
 
-    suspend fun home(category: String): List<VideoItem> {
-        if (category != CATEGORY_ALL) {
-            return runCatching { kiosk(category).items }.getOrDefault(emptyList())
-        }
-        val ids = listOf(CATEGORY_LIVE, CATEGORY_GAMING, CATEGORY_PODCASTS)
-        val lists = coroutineScope {
-            ids.map { id ->
-                async { runCatching { kiosk(id).items }.getOrDefault(emptyList()) }
-            }.awaitAll()
-        }
+    data class Feed(val items: List<VideoItem>, val report: String)
+
+    private fun describe(error: Throwable): String {
+        val name = error::class.java.simpleName
+        val message = error.message?.take(90).orEmpty()
+        return if (message.isBlank()) name else "$name: $message"
+    }
+
+    /** Topical queries for the fallback feed, rotated so the home page is not identical. */
+    private fun topicalQueries(): List<String> {
+        val all = listOf("أخبار اليوم", "تقنية", "رياضة", "علوم", "ترفيه", "وثائقيات")
+        val start = ((System.currentTimeMillis() / 3_600_000L) % all.size).toInt()
+        return all.drop(start) + all.take(start)
+    }
+
+    /**
+     * Home feed. Every source is isolated: one dead kiosk must not empty the page.
+     * Kiosks first, then a topical search sorted by upload date as the base fallback.
+     */
+    suspend fun home(category: String): Feed = withContext(Dispatchers.IO) {
+        val notes = ArrayList<String>()
         val seen = HashSet<String>()
         val out = ArrayList<VideoItem>()
-        var index = 0
-        while (out.size < 40 && lists.any { index < it.size }) {
-            for (list in lists) {
-                if (index < list.size) {
-                    val item = list[index]
-                    if (seen.add(item.id)) out.add(item)
+
+        fun addAll(items: List<VideoItem>) {
+            for (item in items) {
+                if (item.id.isNotBlank() && seen.add(item.id)) out.add(item)
+            }
+        }
+
+        val kioskIds = if (category == CATEGORY_ALL) {
+            listOf(CATEGORY_LIVE, CATEGORY_GAMING, CATEGORY_PODCASTS)
+        } else {
+            listOf(category)
+        }
+
+        val pages = coroutineScope {
+            kioskIds.map { id ->
+                async {
+                    runCatching { kiosk(id).items }.fold(
+                        onSuccess = { items -> Pair(id, items) },
+                        onFailure = { error ->
+                            notes.add("kiosk " + id + " → " + describe(error))
+                            Pair(id, emptyList<VideoItem>())
+                        }
+                    )
                 }
+            }.awaitAll()
+        }
+
+        // Interleave the kiosks so the page mixes live, gaming and podcasts.
+        var index = 0
+        while (out.size < 40 && pages.any { index < it.second.size }) {
+            for ((_, items) in pages) {
+                if (index < items.size) addAll(listOf(items[index]))
             }
             index++
         }
-        return out
+
+        if (out.size < 12) {
+            for (query in topicalQueries()) {
+                if (out.size >= 20) break
+                runCatching { search(query, newest = true).items }.fold(
+                    onSuccess = { addAll(it) },
+                    onFailure = { notes.add("search " + query + " → " + describe(it)) }
+                )
+            }
+        }
+
+        Feed(out, notes.joinToString("\n"))
     }
 
     suspend fun search(query: String, newest: Boolean): Page = withContext(Dispatchers.IO) {

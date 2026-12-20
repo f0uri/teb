@@ -464,14 +464,31 @@ fun LoadingBox() {
 }
 
 @Composable
-fun ErrorBox(message: String, onRetry: () -> Unit) {
+fun ErrorBox(message: String, detail: String? = null, onRetry: () -> Unit) {
     val p = LocalYt.current
     Column(
         modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text(text = message, color = p.dim, fontSize = 13.sp)
+        Text(
+            text = message,
+            color = p.dim,
+            fontSize = 13.sp,
+            modifier = Modifier.padding(horizontal = 28.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        if (!detail.isNullOrBlank()) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = detail,
+                color = p.dim.copy(alpha = 0.7f),
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 28.dp)
+            )
+        }
         Spacer(Modifier.height(12.dp))
         Pressable(onClick = onRetry, scale = 0.95f) {
             Box(
