@@ -128,9 +128,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val result = runCatching { YouTubeRepository.video(videoId) }
             result.onSuccess { detail ->
                 watch = WatchState(loading = false, detail = detail)
-                val best = detail.options.firstOrNull()
-                if (best != null) {
-                    PlayerHolder.play(getApplication<Application>(), detail.item, best)
+                if (detail.options.isNotEmpty()) {
+                    PlayerHolder.play(getApplication<Application>(), detail.item, detail.options)
                 }
             }.onFailure { failure ->
                 watch = WatchState(

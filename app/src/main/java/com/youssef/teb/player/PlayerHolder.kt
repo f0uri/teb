@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -32,6 +33,11 @@ object PlayerHolder {
         private set
     var speed by mutableStateOf(1f)
         private set
+    var error by mutableStateOf<String?>(null)
+        private set
+
+    private var options: List<StreamOption> = emptyList()
+    private var index: Int = 0
 
     fun init(context: Context) {
         if (exo != null) return
@@ -39,6 +45,19 @@ object PlayerHolder {
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 playing = isPlaying
+            }
+
+            override fun onPlayerError(e: PlaybackException) {
+                // A stream URL can be refused (403) or expire; move to the next quality
+                // instead of leaving a black player on screen.
+                val next = index + 1
+                if (next < options.size) {
+                    index = next
+                    applySource(context.applicationContext, options[next])
+                } else {
+                    error = describe(e)
+                    playing = false
+                }
             }
         })
         exo = player
@@ -53,24 +72,54 @@ object PlayerHolder {
     }
 
     fun play(context: Context, item: VideoItem, opt: StreamOption) {
+        play(context, item, listOf(opt))
+    }
+
+    /** Plays the first option, then walks the rest if a stream is refused. */
+    fun play(context: Context, item: VideoItem, list: List<StreamOption>) {
         init(context)
         val p = exo ?: return
         current = item
+        error = null
+        options = list.filter { it.videoUrl != null || it.muxedUrl != null }
+        if (options.isEmpty()) {
+            error = "لا توجد روابط تشغيل صالحة لهذا الفيديو."
+            return
+        }
+        index = 0
+        applySource(context.applicationContext, options[0])
+    }
+
+    private fun applySource(context: Context, opt: StreamOption) {
+        val p = exo ?: return
         option = opt
 
+        // googlevideo checks the client identity and the referer, so send the same user
+        // agent that produced the URL plus a youtube referer.
+        val userAgent = opt.userAgent ?: NewPipeDownloader.USER_AGENT
         val http = OkHttpDataSource.Factory(YouTubeHttp.client)
-            .setUserAgent(NewPipeDownloader.USER_AGENT)
-        val dataSource = DefaultDataSource.Factory(context.applicationContext, http)
+            .setUserAgent(userAgent)
+            .setDefaultRequestProperties(
+                mapOf(
+                    "Referer" to "https://www.youtube.com/",
+                    "Origin" to "https://www.youtube.com",
+                    "Accept-Language" to "ar,en;q=0.8"
+                )
+            )
+        val dataSource = DefaultDataSource.Factory(context, http)
         val factory = ProgressiveMediaSource.Factory(dataSource)
 
-        val source = if (opt.videoUrl != null && opt.audioUrl != null) {
-            MergingMediaSource(
+        val source = when {
+            opt.videoUrl != null && opt.audioUrl != null -> MergingMediaSource(
                 factory.createMediaSource(MediaItem.fromUri(opt.videoUrl)),
                 factory.createMediaSource(MediaItem.fromUri(opt.audioUrl))
             )
-        } else {
-            val muxed = opt.muxedUrl ?: return
-            factory.createMediaSource(MediaItem.fromUri(muxed))
+            opt.muxedUrl != null -> factory.createMediaSource(MediaItem.fromUri(opt.muxedUrl))
+            opt.videoUrl != null -> factory.createMediaSource(MediaItem.fromUri(opt.videoUrl))
+            else -> {
+                error = "لا توجد روابط تشغيل صالحة لهذا الفيديو."
+                return
+            }
         }
 
         p.stop()
@@ -78,6 +127,12 @@ object PlayerHolder {
         p.prepare()
         p.playWhenReady = true
         p.setPlaybackSpeed(speed)
+    }
+
+    private fun describe(error: PlaybackException): String {
+        val code = error.errorCodeName
+        val cause = error.cause?.message?.take(120).orEmpty()
+        return "تعذر التشغيل (" + code + ")" + if (cause.isBlank()) "" else ": " + cause
     }
 
     fun toggle() {

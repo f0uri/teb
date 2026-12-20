@@ -409,10 +409,12 @@ object InnerTube {
 
         val items = ArrayList<VideoItem>()
         for (lockup in lockups) {
+            val type = lockup.optString("contentType")
+            if (type.isNotBlank() && !type.contains("VIDEO", true)) continue
             val command = lockup.optJSONObject("onTap")?.optJSONObject("innertubeCommand")
             val reel = command?.optJSONObject("reelWatchEndpoint") ?: command?.optJSONObject("watchEndpoint")
             val id = reel?.optString("videoId").orEmpty()
-            if (id.isBlank()) continue
+            if (id.length != 11) continue
             val thumbs = reel?.optJSONObject("thumbnail")?.optJSONArray("thumbnails")
             val thumb = if (thumbs != null && thumbs.length() > 0) {
                 thumbs.optJSONObject(thumbs.length() - 1)?.optString("url")

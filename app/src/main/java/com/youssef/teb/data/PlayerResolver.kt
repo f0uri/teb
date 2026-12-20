@@ -121,7 +121,7 @@ object PlayerResolver {
         }
     }
 
-    private fun optionsOf(json: JSONObject): List<StreamOption> {
+    private fun optionsOf(json: JSONObject, userAgent: String): List<StreamOption> {
         val streaming = json.optJSONObject("streamingData") ?: return emptyList()
         val adaptive = streaming.optJSONArray("adaptiveFormats")
         val muxed = streaming.optJSONArray("formats")
@@ -158,7 +158,7 @@ object PlayerResolver {
         val out = ArrayList<StreamOption>()
         if (bestAudio != null) {
             for ((height, entry) in byHeight) {
-                out.add(StreamOption("${height}p", entry.first, bestAudio, null, height))
+                out.add(StreamOption("${height}p", entry.first, bestAudio, null, height, userAgent))
             }
         }
         if (muxed != null) {
@@ -168,7 +168,7 @@ object PlayerResolver {
                 val height = format.optInt("height", 0)
                 if (height <= 0 || height > 1080) continue
                 if (out.any { it.height == height }) continue
-                out.add(StreamOption("${height}p", null, null, url, height))
+                out.add(StreamOption("${height}p", null, null, url, height, userAgent))
             }
         }
         return out.sortedByDescending { it.height }
@@ -229,7 +229,7 @@ object PlayerResolver {
                 continue
             }
 
-            val options = optionsOf(json)
+            val options = optionsOf(json, client.userAgent)
             if (options.isEmpty()) {
                 attempts.add(Attempt(client.name + "#" + round, "NO_STREAMS", "streamingData بلا روابط مباشرة"))
                 continue

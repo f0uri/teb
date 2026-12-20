@@ -17,7 +17,8 @@ data class StreamOption(
     val videoUrl: String?,
     val audioUrl: String?,
     val muxedUrl: String?,
-    val height: Int
+    val height: Int,
+    val userAgent: String? = null
 )
 
 data class VideoDetail(

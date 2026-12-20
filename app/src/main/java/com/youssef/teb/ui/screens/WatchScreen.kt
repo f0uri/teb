@@ -135,6 +135,18 @@ fun WatchScreen(vm: AppViewModel, videoId: String, onBack: () -> Unit, onOpen: (
                 item {
                     PlayerBlock(onBack = onBack)
                 }
+                val playerError = PlayerHolder.error
+                if (playerError != null) {
+                    item {
+                        Text(
+                            text = playerError,
+                            color = p.dim,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        )
+                    }
+                }
                 item {
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         Text(

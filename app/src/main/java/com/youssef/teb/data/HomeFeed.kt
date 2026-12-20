@@ -70,13 +70,13 @@ object HomeFeed {
         pool.clear()
         // 6 topical searches, newest first
         for (topic in topics) {
-            pool.add(sourceOf("topic $topic", 2) { token ->
+            pool.add(sourceOf("topic $topic", 3) { token ->
                 InnerTube.search(topic, newest = true, continuation = token)
             })
         }
         // 4 channels, newest uploads
         for (channel in channels) {
-            pool.add(sourceOf("channel $channel", 2) { token ->
+            pool.add(sourceOf("channel $channel", 1) { token ->
                 InnerTube.browse(channel, params = "EgZ2aWRlb3PyBgQKAjoA", continuation = token)
             })
         }
@@ -126,11 +126,20 @@ object HomeFeed {
         active.addAll(pool.shuffled().take((ACTIVE_SOURCES - active.size).coerceAtLeast(1)))
     }
 
+    private val perChannel = HashMap<String, Int>()
+
     private fun accept(item: VideoItem): Boolean {
         if (item.id.isBlank()) return false
         if (item.thumbnail.isNullOrBlank()) return false
         if (item.title.isBlank()) return false
         if (seen.containsKey(item.id)) return false
+        // Keep one channel from taking over the page.
+        val channel = item.channel
+        if (channel.isNotBlank()) {
+            val used = perChannel[channel] ?: 0
+            if (used >= 2) return false
+            perChannel[channel] = used + 1
+        }
         seen[item.id] = true
         return true
     }
@@ -170,6 +179,7 @@ object HomeFeed {
 
         val out = ArrayList<VideoItem>()
         val notes = ArrayList<String>()
+        perChannel.clear()
         var rounds = 0
 
         while (out.size < count && rounds < 10) {
@@ -226,6 +236,8 @@ object HomeFeed {
             }
         }
 
+        // Mix the batch so consecutive rows are not all from one source.
+        out.shuffle()
         Batch(out, notes.joinToString("\n").ifBlank { null })
     }
 
