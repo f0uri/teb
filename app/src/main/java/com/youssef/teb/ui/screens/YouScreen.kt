@@ -1,5 +1,8 @@
 package com.youssef.teb.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -88,6 +91,16 @@ fun YouScreen(settings: Settings) {
                         status = "تعذر التحقق من التحديثات"
                     } else if (release.versionCode <= BuildConfig.VERSION_CODE) {
                         status = "أنت على آخر إصدار"
+                    } else if (!context.packageManager.canRequestPackageInstalls()) {
+                        status = "اسمح بتثبيت التطبيقات من هذا المصدر ثم أعد المحاولة"
+                        runCatching {
+                            context.startActivity(
+                                Intent(
+                                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:" + context.packageName)
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
                     } else {
                         status = "الإصدار " + release.tag + " متوفر، جارٍ التنزيل…"
                         val file = UpdateChecker.download(context, release.apkUrl)
