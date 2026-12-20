@@ -124,7 +124,7 @@ object YouTubeRepository {
             views = info?.viewCount ?: 0L,
             uploaded = info?.textualUploadDate,
             uploadedAt = runCatching { info?.uploadDate?.instant?.toEpochMilli() ?: 0L }.getOrDefault(0L),
-            duration = info?.duration?.takeIf { it > 0 } ?: (direct?.durationSeconds ?: 0L),
+            duration = (info?.duration ?: 0L).takeIf { it > 0L } ?: (direct?.durationSeconds ?: 0L),
             thumbnail = runCatching { info?.let { bestImage(it.thumbnails) } }.getOrNull()
                 ?: direct?.thumbnail
         )
