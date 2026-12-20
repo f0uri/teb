@@ -25,6 +25,15 @@ object InnerTube {
     @Volatile
     private var visitor: String? = null
 
+    /** Last HTTP status / failure seen by [post], for the on-screen diagnostics. */
+    @Volatile
+    var lastStatus: Int = 0
+        private set
+
+    @Volatile
+    var lastError: String? = null
+        private set
+
     fun visitorId(): String? = visitor
 
     fun freshVisitor(): String? {
@@ -68,7 +77,11 @@ object InnerTube {
                 .header("Origin", "https://www.youtube.com")
             visitor?.let { builder.header("X-Goog-Visitor-Id", it) }
             YouTubeHttp.client.newCall(builder.build()).execute().use { response ->
-                if (!response.isSuccessful) return null
+                lastStatus = response.code
+                if (!response.isSuccessful) {
+                    lastError = path + " → HTTP " + response.code
+                    return null
+                }
                 val text = response.body?.string() ?: return null
                 val json = JSONObject(text)
                 json.optJSONObject("responseContext")
@@ -78,6 +91,7 @@ object InnerTube {
                 json
             }
         } catch (error: Exception) {
+            lastError = path + " → " + (error.message ?: error::class.java.simpleName)
             null
         }
     }
@@ -208,7 +222,11 @@ object InnerTube {
         val body = JSONObject().put("context", context())
         if (token != null) body.put("continuation", token)
         val json = post("reel/reel_watch_sequence", body) ?: return ReelPage(emptyList(), null)
-        val entries = json.optJSONArray("entries") ?: return ReelPage(emptyList(), null)
+        val entries = json.optJSONArray("entries")
+        if (entries == null) {
+            lastError = "reel_watch_sequence بلا entries (HTTP " + lastStatus + ")"
+            return ReelPage(emptyList(), null)
+        }
         val items = ArrayList<VideoItem>()
         for (index in 0 until entries.length()) {
             val endpoint = entries.optJSONObject(index)
@@ -235,6 +253,73 @@ object InnerTube {
             ?.optString("token")
             ?.takeIf { it.isNotBlank() }
         return ReelPage(items, next)
+    }
+
+    private fun collectByKey(node: Any?, key: String, out: MutableList<JSONObject>, depth: Int = 0) {
+        if (depth > 20) return
+        when (node) {
+            is JSONObject -> {
+                node.optJSONObject(key)?.let { out.add(it) }
+                val keys = node.keys()
+                while (keys.hasNext()) {
+                    val name = keys.next()
+                    if (name != key) collectByKey(node.opt(name), key, out, depth + 1)
+                }
+            }
+            is JSONArray -> {
+                for (index in 0 until node.length()) {
+                    collectByKey(node.opt(index), key, out, depth + 1)
+                }
+            }
+        }
+    }
+
+    /**
+     * Shorts feed through search with the Shorts type filter. The reel watch sequence
+     * endpoint now answers 400 for anonymous clients, so this is the working path.
+     */
+    fun shortsSearch(token: String? = null): ReelPage {
+        val body = JSONObject().put("context", context())
+        if (token != null) {
+            body.put("continuation", token)
+        } else {
+            body.put("query", "شورتس")
+            body.put("params", "EgIQCQ%3D%3D")
+        }
+        val json = post("search", body) ?: return ReelPage(emptyList(), null)
+
+        val lockups = ArrayList<JSONObject>()
+        collectByKey(json, "shortsLockupViewModel", lockups)
+
+        val items = ArrayList<VideoItem>()
+        for (lockup in lockups) {
+            val command = lockup.optJSONObject("onTap")?.optJSONObject("innertubeCommand")
+            val reel = command?.optJSONObject("reelWatchEndpoint") ?: command?.optJSONObject("watchEndpoint")
+            val id = reel?.optString("videoId").orEmpty()
+            if (id.isBlank()) continue
+            val thumbs = reel?.optJSONObject("thumbnail")?.optJSONArray("thumbnails")
+            val thumb = if (thumbs != null && thumbs.length() > 0) {
+                thumbs.optJSONObject(thumbs.length() - 1)?.optString("url")
+            } else {
+                null
+            }
+            val overlay = lockup.optJSONObject("overlayMetadata")
+            val title = overlay?.optJSONObject("primaryText")?.optString("content").orEmpty()
+            items.add(
+                VideoItem(
+                    id = id,
+                    title = title,
+                    channel = "",
+                    channelAvatar = null,
+                    views = 0,
+                    uploaded = null,
+                    uploadedAt = 0L,
+                    duration = 0,
+                    thumbnail = thumb ?: ("https://i.ytimg.com/vi/" + id + "/frame0.jpg")
+                )
+            )
+        }
+        return ReelPage(items, nextToken(json))
     }
 
     fun formatCount(value: Long): String = String.format(Locale.US, "%d", value)

@@ -8,6 +8,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -83,7 +85,12 @@ fun TebTheme(dark: Boolean = true, content: @Composable () -> Unit) {
             primary = p.red
         )
     }
-    CompositionLocalProvider(LocalYt provides p) {
+    // The app is Arabic-only, so the layout direction is pinned to RTL. Without this the
+    // screens follow the device locale and mixed Arabic/Latin rows reorder themselves.
+    CompositionLocalProvider(
+        LocalYt provides p,
+        LocalLayoutDirection provides LayoutDirection.Rtl
+    ) {
         MaterialTheme(colorScheme = scheme, typography = YtType, content = content)
     }
 }

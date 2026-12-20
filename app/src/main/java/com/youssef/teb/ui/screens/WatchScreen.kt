@@ -59,6 +59,7 @@ import com.youssef.teb.ui.components.Pressable
 import com.youssef.teb.ui.components.SectionHeader
 import com.youssef.teb.ui.components.VideoRow
 import com.youssef.teb.ui.formatClock
+import com.youssef.teb.ui.metaLine
 import com.youssef.teb.ui.formatViews
 import com.youssef.teb.ui.theme.LocalYt
 import kotlinx.coroutines.delay
@@ -146,9 +147,7 @@ fun WatchScreen(vm: AppViewModel, videoId: String, onBack: () -> Unit, onOpen: (
                             overflow = TextOverflow.Ellipsis
                         )
                         Spacer(Modifier.height(6.dp))
-                        val meta = listOf(formatViews(detail.item.views), detail.item.uploaded.orEmpty())
-                            .filter { it.isNotBlank() }
-                            .joinToString(" · ")
+                        val meta = metaLine(detail.item)
                         Text(text = meta, color = p.dim, fontSize = 12.sp)
                     }
                 }

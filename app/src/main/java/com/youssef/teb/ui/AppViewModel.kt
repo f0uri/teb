@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.youssef.teb.data.PlaybackBlockedException
 import com.youssef.teb.data.PlaybackUnavailableException
+import com.youssef.teb.data.ShortsFeed
 import com.youssef.teb.data.StreamOption
 import com.youssef.teb.data.VideoDetail
 import com.youssef.teb.data.VideoItem
@@ -20,7 +21,8 @@ data class HomeState(
     val items: List<VideoItem> = emptyList(),
     val error: Boolean = false,
     val category: String = YouTubeRepository.CATEGORY_ALL,
-    val report: String? = null
+    val report: String? = null,
+    val unavailable: Set<String> = emptySet()
 )
 
 data class SearchState(
@@ -42,7 +44,8 @@ data class WatchState(
 data class ShortsState(
     val loading: Boolean = false,
     val items: List<VideoItem> = emptyList(),
-    val token: String? = null
+    val token: String? = null,
+    val report: String? = null
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -67,7 +70,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         items = it.items,
                         error = it.items.isEmpty(),
                         category = category,
-                        report = it.report.ifBlank { null }
+                        report = it.report.ifBlank { null },
+                        unavailable = it.unavailable
                     )
                 },
                 onFailure = { HomeState(loading = false, items = emptyList(), error = true, category = category) }
@@ -137,7 +141,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             shorts = ShortsState(
                 loading = false,
                 items = result?.first ?: emptyList(),
-                token = result?.second
+                token = result?.second,
+                report = ShortsFeed.report
             )
         }
     }

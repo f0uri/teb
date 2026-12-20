@@ -22,7 +22,9 @@ val HOME_CHIPS = listOf(
     YouTubeRepository.CATEGORY_ALL to "الكل",
     YouTubeRepository.CATEGORY_LIVE to "مباشر",
     YouTubeRepository.CATEGORY_GAMING to "ألعاب",
-    YouTubeRepository.CATEGORY_PODCASTS to "بودكاست"
+    YouTubeRepository.CATEGORY_PODCASTS to "بودكاست",
+    YouTubeRepository.CATEGORY_MUSIC to "موسيقى",
+    YouTubeRepository.CATEGORY_MOVIES to "أفلام"
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -32,8 +34,10 @@ fun HomeScreen(vm: AppViewModel, onOpen: (String) -> Unit, onSearch: () -> Unit)
     val state = vm.home
     Column(modifier = Modifier.fillMaxSize().background(p.bg)) {
         YtTopBar(onSearch = onSearch)
+        // A category YouTube refuses in this country is hidden instead of leaving a dead chip.
+        val chips = HOME_CHIPS.filter { it.first !in state.unavailable }
         ChipRow(
-            items = HOME_CHIPS,
+            items = chips,
             selected = state.category,
             onSelect = { vm.loadHome(it) }
         )

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -310,6 +311,7 @@ fun YtBottomBar(tab: String, onTab: (String) -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .background(p.bg)
+            .navigationBarsPadding()
             .padding(top = 8.dp, bottom = 10.dp),
         verticalAlignment = Alignment.Top
     ) {

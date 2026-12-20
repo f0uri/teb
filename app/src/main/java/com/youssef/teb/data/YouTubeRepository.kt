@@ -52,7 +52,11 @@ object YouTubeRepository {
         Page(page.items.filterIsInstance<StreamInfoItem>().map(::toItem), page.nextPage)
     }
 
-    data class Feed(val items: List<VideoItem>, val report: String)
+    data class Feed(
+        val items: List<VideoItem>,
+        val report: String,
+        val unavailable: Set<String> = emptySet()
+    )
 
     private fun describe(error: Throwable): String {
         val name = error::class.java.simpleName
@@ -75,10 +79,15 @@ object YouTubeRepository {
         val notes = ArrayList<String>()
         val seen = HashSet<String>()
         val out = ArrayList<VideoItem>()
+        val unavailable = HashSet<String>()
 
         fun addAll(items: List<VideoItem>) {
             for (item in items) {
-                if (item.id.isNotBlank() && seen.add(item.id)) out.add(item)
+                // A row without a thumbnail or a title renders as a broken card, so skip it.
+                if (item.id.isBlank()) continue
+                if (item.thumbnail.isNullOrBlank()) continue
+                if (item.title.isBlank()) continue
+                if (seen.add(item.id)) out.add(item)
             }
         }
 
@@ -95,6 +104,9 @@ object YouTubeRepository {
                         onSuccess = { items -> Pair(id, items) },
                         onFailure = { error ->
                             notes.add("kiosk " + id + " → " + describe(error))
+                            if (error::class.java.simpleName.contains("UnsupportedContentInCountry")) {
+                                unavailable.add(id)
+                            }
                             Pair(id, emptyList<VideoItem>())
                         }
                     )
@@ -121,7 +133,7 @@ object YouTubeRepository {
             }
         }
 
-        Feed(out, notes.joinToString("\n"))
+        Feed(out, notes.joinToString("\n"), unavailable)
     }
 
     suspend fun search(query: String, newest: Boolean): Page = withContext(Dispatchers.IO) {

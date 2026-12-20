@@ -57,6 +57,18 @@ fun ShortsScreen(vm: AppViewModel) {
                     verticalArrangement = Arrangement.Center
                 ) {
                     Text("لا توجد فيديوهات قصيرة الآن", color = p.dim, fontSize = 13.sp)
+                    val report = state.report
+                    if (!report.isNullOrBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = report,
+                            color = p.dim.copy(alpha = 0.7f),
+                            fontSize = 10.sp,
+                            lineHeight = 15.sp,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 28.dp)
+                        )
+                    }
                     Spacer(Modifier.height(12.dp))
                     Pressable(onClick = { vm.loadShorts() }, scale = 0.95f) {
                         Box(
