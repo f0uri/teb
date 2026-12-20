@@ -3,8 +3,16 @@ package com.youssef.teb.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -52,12 +60,39 @@ fun HomeScreen(vm: AppViewModel, onOpen: (String) -> Unit, onSearch: () -> Unit)
                     message = "تعذر تحميل الفيديوهات",
                     detail = state.report
                 ) { vm.loadHome() }
-                else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
-                    items(state.items, key = { it.id }) { item ->
-                        VideoCard(item) { onOpen(item.id) }
+                else -> {
+                    val listState = rememberLazyListState()
+                    LaunchedEffect(listState, state.items.size) {
+                        snapshotFlow {
+                            listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                        }.collect { last ->
+                            // Prefetch before the end so scrolling never waits.
+                            if (last >= state.items.size - 5) vm.loadMoreHome()
+                        }
+                    }
+                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+                        items(state.items, key = { it.id }) { item ->
+                            VideoCard(item) { onOpen(item.id) }
+                        }
+                        if (state.loadingMore) {
+                            item { LoadingRow() }
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun LoadingRow() {
+    val p = LocalYt.current
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 18.dp),
+        contentAlignment = androidx.compose.ui.Alignment.Center
+    ) {
+        Text("جارٍ التحميل…", color = p.dim, fontSize = 12.sp)
     }
 }

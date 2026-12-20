@@ -22,7 +22,8 @@ data class HomeState(
     val error: Boolean = false,
     val category: String = YouTubeRepository.CATEGORY_ALL,
     val report: String? = null,
-    val unavailable: Set<String> = emptySet()
+    val unavailable: Set<String> = emptySet(),
+    val loadingMore: Boolean = false
 )
 
 data class SearchState(
@@ -59,8 +60,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var shorts by mutableStateOf(ShortsState())
         private set
 
+    fun loadMoreHome() {
+        val current = home
+        if (current.loadingMore || current.loading) return
+        home = current.copy(loadingMore = true)
+        viewModelScope.launch {
+            val batch = runCatching { YouTubeRepository.moreHome(12) }.getOrNull()
+            val items = batch?.items.orEmpty()
+            home = home.copy(
+                loadingMore = false,
+                items = home.items + items,
+                report = batch?.report ?: home.report
+            )
+        }
+    }
+
     fun loadHome(category: String = home.category) {
         home = home.copy(loading = true, error = false, category = category)
+        YouTubeRepository.resetHomeFeed(category)
         viewModelScope.launch {
             val result = runCatching { YouTubeRepository.home(category) }
             home = result.fold(

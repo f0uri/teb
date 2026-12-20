@@ -75,6 +75,26 @@ object YouTubeRepository {
      * Home feed. Every source is isolated: one dead kiosk must not empty the page.
      * Kiosks first, then a topical search sorted by upload date as the base fallback.
      */
+    suspend fun kioskPage(id: String, token: Any?): Page = withContext(Dispatchers.IO) {
+        val extractor = service.kioskList.getExtractorById(id, null)
+        val page = if (token == null) {
+            extractor.fetchPage()
+            extractor.initialPage
+        } else {
+            extractor.getPage(token)
+        }
+        Page(page.items.filterIsInstance<StreamInfoItem>().map(::toItem), page.nextPage)
+    }
+
+    suspend fun searchPage(query: String, newest: Boolean, token: Any?): Page = withContext(Dispatchers.IO) {
+        InnerTube.search(query, newest, token as? String)
+    }
+
+    /** Next slice of the endless home feed. */
+    suspend fun moreHome(count: Int = 12): HomeFeed.Batch = HomeFeed.more(count)
+
+    fun resetHomeFeed(category: String) = HomeFeed.reset(category)
+
     suspend fun home(category: String): Feed = withContext(Dispatchers.IO) {
         val notes = ArrayList<String>()
         val seen = HashSet<String>()
@@ -130,6 +150,16 @@ object YouTubeRepository {
                     onSuccess = { addAll(it) },
                     onFailure = { notes.add("search " + query + " → " + describe(it)) }
                 )
+            }
+        }
+
+        if (out.isEmpty()) {
+            // HomeFeed owns the continuation state; prime it and take its first batch.
+            HomeFeed.reset(category)
+            val batch = runCatching { HomeFeed.more(12) }.getOrNull()
+            if (batch != null && batch.items.isNotEmpty()) {
+                batch.report?.let { notes.add(it) }
+                return@withContext Feed(batch.items, notes.joinToString("\n"), unavailable)
             }
         }
 
