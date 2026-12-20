@@ -1,0 +1,10 @@
+-keep class org.schabi.newpipe.extractor.** { *; }
+-keep interface org.schabi.newpipe.extractor.downloader.Downloader { *; }
+-keep class * extends org.schabi.newpipe.extractor.downloader.Downloader { *; }
+-keep class org.mozilla.javascript.** { *; }
+-dontwarn org.mozilla.javascript.**
+-dontwarn org.schabi.newpipe.extractor.**
+-dontwarn javax.annotation.**
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn kotlinx.coroutines.**

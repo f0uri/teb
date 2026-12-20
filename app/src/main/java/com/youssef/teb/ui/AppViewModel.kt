@@ -1,0 +1,119 @@
+package com.youssef.teb.ui
+
+import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.youssef.teb.data.StreamOption
+import com.youssef.teb.data.VideoDetail
+import com.youssef.teb.data.VideoItem
+import com.youssef.teb.data.YouTubeRepository
+import com.youssef.teb.player.PlayerHolder
+import kotlinx.coroutines.launch
+
+data class HomeState(
+    val loading: Boolean = false,
+    val items: List<VideoItem> = emptyList(),
+    val error: Boolean = false,
+    val category: String = YouTubeRepository.CATEGORY_ALL
+)
+
+data class SearchState(
+    val query: String = "",
+    val submitted: Boolean = false,
+    val loading: Boolean = false,
+    val items: List<VideoItem> = emptyList(),
+    val error: Boolean = false,
+    val newest: Boolean = false
+)
+
+data class WatchState(
+    val loading: Boolean = true,
+    val detail: VideoDetail? = null,
+    val error: Boolean = false
+)
+
+data class ShortsState(
+    val loading: Boolean = false,
+    val items: List<VideoItem> = emptyList()
+)
+
+class AppViewModel(app: Application) : AndroidViewModel(app) {
+
+    var home by mutableStateOf(HomeState())
+        private set
+    var search by mutableStateOf(SearchState())
+        private set
+    var watch by mutableStateOf<WatchState?>(null)
+        private set
+    var shorts by mutableStateOf(ShortsState())
+        private set
+
+    fun loadHome(category: String = home.category) {
+        home = home.copy(loading = true, error = false, category = category)
+        viewModelScope.launch {
+            val result = runCatching { YouTubeRepository.home(category) }
+            home = result.fold(
+                onSuccess = { HomeState(loading = false, items = it, error = it.isEmpty(), category = category) },
+                onFailure = { HomeState(loading = false, items = emptyList(), error = true, category = category) }
+            )
+        }
+    }
+
+    fun setQuery(value: String) {
+        search = search.copy(query = value)
+    }
+
+    fun runSearch(newest: Boolean = search.newest) {
+        val query = search.query.trim()
+        if (query.isEmpty()) return
+        search = search.copy(loading = true, submitted = true, error = false, newest = newest)
+        viewModelScope.launch {
+            val result = runCatching { YouTubeRepository.search(query, newest) }
+            search = result.fold(
+                onSuccess = { search.copy(loading = false, items = it.items, error = it.items.isEmpty()) },
+                onFailure = { search.copy(loading = false, items = emptyList(), error = true) }
+            )
+        }
+    }
+
+    fun openVideo(videoId: String) {
+        watch = WatchState(loading = true)
+        viewModelScope.launch {
+            val result = runCatching { YouTubeRepository.video(videoId) }
+            result.onSuccess { detail ->
+                watch = WatchState(loading = false, detail = detail)
+                val best = detail.options.firstOrNull()
+                if (best != null) {
+                    PlayerHolder.play(getApplication<Application>(), detail.item, best)
+                }
+            }.onFailure {
+                watch = WatchState(loading = false, detail = null, error = true)
+            }
+        }
+    }
+
+    fun selectQuality(option: StreamOption) {
+        val detail = watch?.detail ?: return
+        PlayerHolder.play(getApplication(), detail.item, option)
+    }
+
+    fun loadShorts() {
+        if (shorts.loading) return
+        shorts = shorts.copy(loading = true)
+        viewModelScope.launch {
+            val result = runCatching { YouTubeRepository.shorts() }
+            shorts = ShortsState(loading = false, items = result.getOrDefault(emptyList()))
+        }
+    }
+
+    fun playShort(item: VideoItem) {
+        viewModelScope.launch {
+            val detail = runCatching { YouTubeRepository.video(item.id) }.getOrNull() ?: return@launch
+            val best = detail.options.firstOrNull() ?: return@launch
+            PlayerHolder.play(getApplication<Application>(), detail.item, best)
+        }
+    }
+}
