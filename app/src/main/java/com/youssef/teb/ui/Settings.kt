@@ -21,18 +21,18 @@ class Settings(context: Context) {
         Feedback.haptics = haptics
     }
 
-    fun setDark(value: Boolean) {
+    fun updateDark(value: Boolean) {
         dark = value
         prefs.edit().putBoolean("dark", value).apply()
     }
 
-    fun setSound(value: Boolean) {
+    fun updateSound(value: Boolean) {
         sound = value
         Feedback.sound = value
         prefs.edit().putBoolean("sound", value).apply()
     }
 
-    fun setHaptics(value: Boolean) {
+    fun updateHaptics(value: Boolean) {
         haptics = value
         Feedback.haptics = value
         prefs.edit().putBoolean("haptics", value).apply()

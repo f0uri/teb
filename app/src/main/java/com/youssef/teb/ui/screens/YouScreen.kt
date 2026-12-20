@@ -57,9 +57,9 @@ fun YouScreen(settings: Settings) {
             fontWeight = FontWeight.Medium,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp)
         )
-        SettingRow("الوضع الداكن", checked = settings.dark) { settings.setDark(it) }
-        SettingRow("صوت النقر", checked = settings.sound) { settings.setSound(it) }
-        SettingRow("الاهتزاز", checked = settings.haptics) { settings.setHaptics(it) }
+        SettingRow("الوضع الداكن", checked = settings.dark) { settings.updateDark(it) }
+        SettingRow("صوت النقر", checked = settings.sound) { settings.updateSound(it) }
+        SettingRow("الاهتزاز", checked = settings.haptics) { settings.updateHaptics(it) }
         Divider()
         Row(
             modifier = Modifier

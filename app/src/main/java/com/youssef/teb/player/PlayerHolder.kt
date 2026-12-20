@@ -93,7 +93,7 @@ object PlayerHolder {
         exo?.seekTo(ms)
     }
 
-    fun setSpeed(value: Float) {
+    fun changeSpeed(value: Float) {
         speed = value
         exo?.setPlaybackSpeed(value)
     }
