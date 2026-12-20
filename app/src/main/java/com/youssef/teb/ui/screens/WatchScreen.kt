@@ -1,5 +1,6 @@
 package com.youssef.teb.ui.screens
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -96,15 +98,33 @@ fun WatchScreen(vm: AppViewModel, videoId: String, onBack: () -> Unit, onOpen: (
                         modifier = Modifier.padding(horizontal = 32.dp)
                     )
                     Spacer(Modifier.height(12.dp))
-                    Pressable(onClick = { vm.openVideo(videoId) }, scale = 0.95f) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(p.chip)
-                                .padding(horizontal = 16.dp, vertical = 9.dp)
-                        ) {
-                            Text("إعادة المحاولة", color = p.text, fontSize = 13.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Pressable(onClick = { vm.openVideo(videoId) }, scale = 0.95f) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(p.chip)
+                                    .padding(horizontal = 16.dp, vertical = 9.dp)
+                            ) {
+                                Text("إعادة المحاولة", color = p.text, fontSize = 13.sp)
+                            }
                         }
+                        val report = state?.diagnostics
+                        if (!report.isNullOrBlank()) {
+                            CopyReportButton(report = report)
+                        }
+                    }
+                    val report = state?.diagnostics
+                    if (!report.isNullOrBlank()) {
+                        Spacer(Modifier.height(18.dp))
+                        Text(
+                            text = report,
+                            color = p.dim.copy(alpha = 0.75f),
+                            fontSize = 10.sp,
+                            lineHeight = 15.sp,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 24.dp)
+                        )
                     }
                 }
             }
@@ -302,5 +322,35 @@ private fun Pill(label: String, icon: androidx.compose.ui.graphics.vector.ImageV
         Icon(icon, contentDescription = null, tint = p.text, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(6.dp))
         Text(label, color = p.text, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun CopyReportButton(report: String) {
+    val p = LocalYt.current
+    val context = LocalContext.current
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1800)
+            copied = false
+        }
+    }
+    Pressable(
+        onClick = {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+            clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("TEB", report))
+            copied = true
+        },
+        scale = 0.95f
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(18.dp))
+                .background(p.chip)
+                .padding(horizontal = 16.dp, vertical = 9.dp)
+        ) {
+            Text(if (copied) "تم النسخ" else "نسخ التقرير", color = p.text, fontSize = 13.sp)
+        }
     }
 }

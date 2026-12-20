@@ -18,28 +18,64 @@ object InnerTube {
 
     data class ReelPage(val items: List<VideoItem>, val token: String?)
 
-    private fun context(): JSONObject {
+    /**
+     * YouTube keys anonymous feeds on visitorData. Reusing one id makes the Shorts feed
+     * hand back the same reels, so a session starts by asking for a fresh id.
+     */
+    @Volatile
+    private var visitor: String? = null
+
+    fun visitorId(): String? = visitor
+
+    fun freshVisitor(): String? {
+        val body = JSONObject().put("context", context(withVisitor = false))
+        val request = okhttp3.Request.Builder()
+            .url(BASE + "visitor_id?prettyPrint=false")
+            .post(body.toString().toRequestBody(JSON))
+            .header("User-Agent", NewPipeDownloader.USER_AGENT)
+            .header("Accept-Language", "ar,en;q=0.8")
+            .build()
+        val id = try {
+            YouTubeHttp.client.newCall(request).execute().use { response ->
+                val text = response.body?.string()
+                if (text.isNullOrBlank()) null
+                else JSONObject(text).optJSONObject("responseContext")?.optString("visitorData")
+            }
+        } catch (error: Exception) {
+            null
+        }?.takeIf { it.isNotBlank() }
+        if (id != null) visitor = id
+        return id
+    }
+
+    private fun context(withVisitor: Boolean = true): JSONObject {
         val client = JSONObject()
             .put("clientName", "WEB")
             .put("clientVersion", CLIENT_VERSION)
             .put("hl", "ar")
             .put("gl", "MA")
+        if (withVisitor) visitor?.let { client.put("visitorData", it) }
         return JSONObject().put("client", client)
     }
 
     private fun post(path: String, body: JSONObject): JSONObject? {
         return try {
-            val request = okhttp3.Request.Builder()
+            val builder = okhttp3.Request.Builder()
                 .url(BASE + path + "?prettyPrint=false")
                 .post(body.toString().toRequestBody(JSON))
                 .header("User-Agent", NewPipeDownloader.USER_AGENT)
                 .header("Accept-Language", "ar,en;q=0.8")
                 .header("Origin", "https://www.youtube.com")
-                .build()
-            YouTubeHttp.client.newCall(request).execute().use { response ->
+            visitor?.let { builder.header("X-Goog-Visitor-Id", it) }
+            YouTubeHttp.client.newCall(builder.build()).execute().use { response ->
                 if (!response.isSuccessful) return null
                 val text = response.body?.string() ?: return null
-                JSONObject(text)
+                val json = JSONObject(text)
+                json.optJSONObject("responseContext")
+                    ?.optString("visitorData")
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { visitor = it }
+                json
             }
         } catch (error: Exception) {
             null

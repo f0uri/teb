@@ -20,12 +20,15 @@ object PlayerResolver {
     private const val ENDPOINT = "https://www.youtube.com/youtubei/v1/player"
     private val JSON = "application/json".toMediaType()
 
-    /** The user's network is being asked to prove it is not a bot. */
-    class BlockedException(message: String) : Exception(message)
+    /** The user's network is being asked to prove it is not a bot. Carries the raw report. */
+    class BlockedException(message: String, val report: String = "") : Exception(message)
 
-    class UnavailableException(message: String) : Exception(message)
+    class UnavailableException(message: String, val report: String = "") : Exception(message)
+
+    data class Attempt(val client: String, val status: String, val reason: String)
 
     data class Resolved(
+        val client: String,
         val title: String,
         val channel: String,
         val durationSeconds: Long,
@@ -174,38 +177,61 @@ object PlayerResolver {
     /**
      * Asks the clients in order. Throws [BlockedException] when every client answered
      * with a bot check, [UnavailableException] when the video itself is not playable.
+     *
+     * When the first round is blocked we mint a new visitorData and try the chain once
+     * more, because the gate is often tied to the visitor id rather than to the video.
      */
     fun resolve(videoId: String): Resolved {
-        var blockedReason: String? = null
-        var unavailableReason: String? = null
-        var lastError: String? = null
+        val attempts = ArrayList<Attempt>()
 
+        round(videoId, attempts)?.let { return it }
+
+        val blocked = attempts.any {
+            it.status.equals("LOGIN_REQUIRED", true) || it.reason.contains("bot", true)
+        }
+        if (blocked) {
+            runCatching { InnerTube.freshVisitor() }
+            round(videoId, attempts, round = 2)?.let { return it }
+        }
+
+        val report = buildString {
+            append("videoId=").append(videoId).append('\n')
+            append("visitor=").append(InnerTube.visitorId()?.take(12).orEmpty()).append('…').append('\n')
+            for (attempt in attempts) {
+                append(attempt.client).append(" → ").append(attempt.status)
+                if (attempt.reason.isNotBlank()) append(" | ").append(attempt.reason)
+                append('\n')
+            }
+        }.trim()
+
+        if (blocked) throw BlockedException("blocked", report)
+        throw UnavailableException("unavailable", report)
+    }
+
+    private fun round(videoId: String, attempts: MutableList<Attempt>, round: Int = 1): Resolved? {
         for ((index, client) in clients.withIndex()) {
             if (index > 0) {
                 // Small backoff between clients so a rejected identity is not hammered.
                 runCatching { Thread.sleep(350L * index) }
             }
-            val json = runCatching { request(client, videoId) }.getOrElse { error ->
-                lastError = error.message
-                null
-            } ?: continue
 
-            val status = json.optJSONObject("playabilityStatus")?.optString("status").orEmpty()
+            val json = runCatching { request(client, videoId) }.getOrNull()
+            if (json == null) {
+                attempts.add(Attempt(client.name + "#" + round, "NO_RESPONSE", ""))
+                continue
+            }
+
+            val playability = json.optJSONObject("playabilityStatus")
+            val status = playability?.optString("status").orEmpty().ifBlank { "UNKNOWN" }
+            val reason = playability?.optString("reason").orEmpty()
             if (status != "OK") {
-                val reason = json.optJSONObject("playabilityStatus")?.optString("reason").orEmpty()
-                if (status.equals("LOGIN_REQUIRED", true) || reason.contains("bot", true)) {
-                    blockedReason = reason
-                } else if (status.equals("UNPLAYABLE", true) || status.equals("ERROR", true)) {
-                    unavailableReason = reason
-                } else if (reason.isNotBlank()) {
-                    blockedReason = reason
-                }
+                attempts.add(Attempt(client.name + "#" + round, status, reason))
                 continue
             }
 
             val options = optionsOf(json)
             if (options.isEmpty()) {
-                lastError = "no stream"
+                attempts.add(Attempt(client.name + "#" + round, "NO_STREAMS", "streamingData بلا روابط مباشرة"))
                 continue
             }
 
@@ -216,7 +242,9 @@ object PlayerResolver {
             } else {
                 null
             }
+            attempts.add(Attempt(client.name + "#" + round, status, ""))
             return Resolved(
+                client = client.name,
                 title = details?.optString("title").orEmpty(),
                 channel = details?.optString("author").orEmpty(),
                 durationSeconds = details?.optString("lengthSeconds")?.toLongOrNull() ?: 0L,
@@ -224,13 +252,6 @@ object PlayerResolver {
                 options = options
             )
         }
-
-        if (blockedReason != null) {
-            throw BlockedException(blockedReason)
-        }
-        if (unavailableReason != null) {
-            throw UnavailableException(unavailableReason)
-        }
-        throw UnavailableException(lastError ?: "no answer")
+        return null
     }
 }

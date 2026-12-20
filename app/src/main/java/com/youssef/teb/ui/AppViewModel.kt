@@ -34,7 +34,8 @@ data class SearchState(
 data class WatchState(
     val loading: Boolean = true,
     val detail: VideoDetail? = null,
-    val error: String? = null
+    val error: String? = null,
+    val diagnostics: String? = null
 )
 
 data class ShortsState(
@@ -98,7 +99,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     detail = null,
                     error = (failure as? PlaybackBlockedException)?.message
                         ?: (failure as? PlaybackUnavailableException)?.message
-                        ?: "تعذر تشغيل الفيديو. تحقق من الاتصال ثم أعد المحاولة."
+                        ?: "تعذر تشغيل الفيديو. تحقق من الاتصال ثم أعد المحاولة.",
+                    diagnostics = (failure as? PlaybackBlockedException)?.report
+                        ?: (failure as? PlaybackUnavailableException)?.report
+                        ?: failure.message
                 )
             }
         }
@@ -109,11 +113,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         PlayerHolder.play(getApplication(), detail.item, option)
     }
 
+    private var shortsLoadedAt = 0L
+
     fun loadShorts() {
         if (shorts.loading) return
+        val now = System.currentTimeMillis()
+        // Re-entering the tab after a moment gives a fresh, rotated batch; a quick return
+        // from a video keeps the current one so the position is not lost.
+        if (shorts.items.isNotEmpty() && now - shortsLoadedAt < 60_000L) return
+        shortsLoadedAt = now
         shorts = shorts.copy(loading = true)
         viewModelScope.launch {
-            val result = runCatching { YouTubeRepository.shorts(null) }.getOrNull()
+            val result = runCatching { YouTubeRepository.shortsBatch() }.getOrNull()
             shorts = ShortsState(
                 loading = false,
                 items = result?.first ?: emptyList(),
@@ -128,9 +139,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         shorts = shorts.copy(loading = true)
         viewModelScope.launch {
             val result = runCatching { YouTubeRepository.shorts(token) }.getOrNull()
+            val known = shorts.items.mapTo(HashSet()) { it.id }
+            val extra = (result?.first ?: emptyList()).filter { it.id.isNotBlank() && known.add(it.id) }
             shorts = shorts.copy(
                 loading = false,
-                items = shorts.items + (result?.first ?: emptyList()),
+                items = shorts.items + extra,
                 token = result?.second
             )
         }

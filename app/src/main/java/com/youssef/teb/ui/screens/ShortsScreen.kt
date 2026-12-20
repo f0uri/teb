@@ -43,7 +43,7 @@ fun ShortsScreen(vm: AppViewModel) {
     val state = vm.shorts
 
     LaunchedEffect(Unit) {
-        if (state.items.isEmpty()) vm.loadShorts()
+        vm.loadShorts()
     }
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {

@@ -94,6 +94,9 @@ object YouTubeRepository {
         Pair(page.items, page.token)
     }
 
+    /** A rotating Shorts batch for this app session (fresh visitor, no repeats). */
+    suspend fun shortsBatch(): Pair<List<VideoItem>, String?> = ShortsFeed.batch()
+
     suspend fun video(videoId: String): VideoDetail = withContext(Dispatchers.IO) {
         // NewPipe gives us the rich metadata (description, related videos). It can fail on
         // its own when YouTube gates the network, so nothing here is required for playback.
@@ -109,8 +112,8 @@ object YouTubeRepository {
         if (options.isEmpty()) {
             val failure = resolved.exceptionOrNull()
             throw when (failure) {
-                is PlayerResolver.BlockedException -> PlaybackBlockedException()
-                is PlayerResolver.UnavailableException -> PlaybackUnavailableException()
+                is PlayerResolver.BlockedException -> PlaybackBlockedException(failure.report)
+                is PlayerResolver.UnavailableException -> PlaybackUnavailableException(failure.report)
                 else -> PlaybackUnavailableException()
             }
         }
