@@ -128,7 +128,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val result = runCatching { YouTubeRepository.video(videoId) }
             result.onSuccess { detail ->
                 watch = WatchState(loading = false, detail = detail)
-                if (detail.options.isNotEmpty()) {
+                if (detail.options.isEmpty()) {
+                    watch = WatchState(
+                        loading = false,
+                        detail = detail,
+                        error = "لم يرجع أي مصدر تشغيل لهذا الفيديو.",
+                        diagnostics = "options=0"
+                    )
+                } else {
                     PlayerHolder.play(getApplication<Application>(), detail.item, detail.options)
                 }
             }.onFailure { failure ->

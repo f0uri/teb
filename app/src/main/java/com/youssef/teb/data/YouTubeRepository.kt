@@ -178,8 +178,11 @@ object YouTubeRepository {
 
         var comments = emptyList<CommentItem>()
         var commentsError: String? = null
-        runCatching { comments = comments(videoId) }.onFailure {
-            commentsError = it.message ?: it::class.java.simpleName
+        try {
+            comments = comments(videoId)
+        } catch (error: Throwable) {
+            // The extractor can throw NPEs on odd payloads; never let that reach the screen.
+            commentsError = error::class.java.simpleName
         }
 
         VideoDetail(
@@ -198,13 +201,13 @@ object YouTubeRepository {
         extractor.fetchPage()
         val page = extractor.initialPage
         return page.items.filterIsInstance<CommentsInfoItem>().mapNotNull { comment ->
-            val text = comment.commentText?.content.orEmpty()
+            val text = runCatching { comment.commentText?.content.orEmpty() }.getOrDefault("")
             if (text.isBlank()) return@mapNotNull null
             CommentItem(
-                author = comment.uploaderName.orEmpty(),
+                author = runCatching { comment.uploaderName.orEmpty() }.getOrDefault(""),
                 text = text,
-                likes = comment.likeCount.toLong(),
-                age = comment.textualUploadDate
+                likes = runCatching { comment.likeCount.toLong() }.getOrDefault(0L),
+                age = runCatching { comment.textualUploadDate }.getOrNull()
             )
         }
     }
