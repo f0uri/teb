@@ -59,7 +59,7 @@ object PlayerHolder {
                     index = next
                     applySource(context.applicationContext, options[next])
                 } else {
-                    error = describe(e)
+                    error = describe(e) + context()
                     playing = false
                 }
             }
@@ -162,8 +162,22 @@ object PlayerHolder {
 
     private fun describe(error: PlaybackException): String {
         val code = error.errorCodeName
-        val cause = error.cause?.message?.take(120).orEmpty()
+        val cause = error.cause?.message?.take(160).orEmpty()
         return "تعذر التشغيل (" + code + ")" + if (cause.isBlank()) "" else ": " + cause
+    }
+
+    /** Which source was playing when it failed, so a screenshot names the failing path. */
+    private fun context(): String {
+        val opt = option ?: return ""
+        if (opt.sabr != null) return " · SABR clientId=" + opt.sabr.clientId
+        val url = opt.videoUrl ?: opt.muxedUrl ?: return " · " + opt.label
+        val host = runCatching { android.net.Uri.parse(url).host }.getOrNull().orEmpty()
+        val flags = buildString {
+            if (url.contains("pot=")) append(" pot")
+            if (Regex("[?&]n=").containsMatchIn(url)) append(" n")
+            if (url.contains("expire=")) append(" expire")
+        }
+        return " · " + opt.label + " · " + host + flags
     }
 
     fun toggle() {

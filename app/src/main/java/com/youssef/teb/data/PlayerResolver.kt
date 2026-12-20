@@ -185,11 +185,12 @@ object PlayerResolver {
                 out.add(StreamOption("${height}p", null, null, url, height, userAgent))
             }
         }
-        if (out.isNotEmpty()) return out.sortedByDescending { it.height }
-
-        // No plain url on any format: the only delivery path left is SABR.
-        sabrOption(json, client, poToken)?.let { return listOf(it) }
-        return out
+        val direct = out.sortedByDescending { it.height }
+        // SABR stays available as the last resort even when plain urls exist: a googlevideo
+        // url can still be refused (403) on the device, and the streamer endpoint is then the
+        // only path left. PlayerHolder walks the list, so SABR is tried after every quality.
+        val sabr = sabrOption(json, client, poToken)
+        return if (sabr != null) direct + sabr else direct
     }
 
     /**

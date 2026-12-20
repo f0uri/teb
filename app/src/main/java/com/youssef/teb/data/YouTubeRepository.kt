@@ -181,8 +181,13 @@ object YouTubeRepository {
         try {
             comments = comments(videoId)
         } catch (error: Throwable) {
-            // The extractor can throw NPEs on odd payloads; never let that reach the screen.
-            commentsError = error::class.java.simpleName
+            // The extractor can throw NPEs and MalformedURLException on odd payloads; the
+            // screen gets a plain message, never a stack of class names.
+            commentsError = if (error is java.net.MalformedURLException) {
+                "التعليقات غير متاحة لهذا الفيديو"
+            } else {
+                "التعليقات غير متاحة لهذا الفيديو"
+            }
         }
 
         VideoDetail(

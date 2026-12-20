@@ -73,6 +73,20 @@ object ShortsFeed {
             if (page.items.isEmpty()) break
         }
 
+        // Every visit must show different reels. When the server hands back only ids we have
+        // already shown, start over instead of repeating the list the screen already has.
+        if (collected.isEmpty()) {
+            seen.clear()
+            val again = runCatching {
+                if (usingSearch) InnerTube.shortsSearch(null) else InnerTube.reels(null)
+            }.getOrNull()
+            val items = again?.items.orEmpty().filter { it.id.isNotBlank() }
+            items.forEach { seen.add(it.id) }
+            again?.token?.takeIf { it.isNotBlank() }?.let { tokens.addLast(it) }
+            collected.addAll(items)
+            if (items.isEmpty()) failure = failure ?: (InnerTube.lastError ?: "لا توجد شورتس جديدة")
+        }
+
         report = if (collected.isEmpty()) failure else null
 
         // Rotate the starting point so a second visit does not open on the same reel.
