@@ -101,6 +101,8 @@ object InnerTube {
         when (node) {
             is JSONObject -> {
                 val video = node.optJSONObject("videoRenderer")
+                    ?: node.optJSONObject("gridVideoRenderer")
+                    ?: node.optJSONObject("compactVideoRenderer")
                 if (video != null) out.add(video)
                 val keys = node.keys()
                 while (keys.hasNext()) {
