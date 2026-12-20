@@ -23,6 +23,10 @@ object YouTubeRepository {
 
     private val service get() = ServiceList.YouTube
 
+    /** Application context, set once from App.onCreate so the token minter can use a WebView. */
+    @Volatile
+    var appContext: android.content.Context? = null
+
     private fun bestImage(images: List<Image>): String? =
         images.maxByOrNull { it.height }?.url
 
@@ -133,7 +137,11 @@ object YouTubeRepository {
             StreamInfo.getInfo(service, "https://www.youtube.com/watch?v=$videoId")
         }.getOrNull()
 
-        val resolved = runCatching { PlayerResolver.resolve(videoId) }
+        // Mint a poToken first: current clients refuse most videos without one.
+        val poToken = appContext?.let { context ->
+            runCatching { PoToken.mint(context, videoId) }.getOrNull()
+        }
+        val resolved = runCatching { PlayerResolver.resolve(videoId, poToken) }
         val options = resolved.getOrNull()?.options?.takeIf { it.isNotEmpty() }
             ?: info?.let { buildOptions(it) }
             ?: emptyList()

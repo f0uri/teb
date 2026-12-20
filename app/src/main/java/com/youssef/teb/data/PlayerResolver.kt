@@ -96,12 +96,15 @@ object PlayerResolver {
         )
     }
 
-    private fun request(client: Client, videoId: String): JSONObject? {
+    private fun request(client: Client, videoId: String, poToken: String? = null): JSONObject? {
         val body = JSONObject()
             .put("context", JSONObject().put("client", client.context))
             .put("videoId", videoId)
             .put("contentCheckOk", true)
             .put("racyCheckOk", true)
+        if (!poToken.isNullOrBlank()) {
+            body.put("serviceIntegrityDimensions", JSONObject().put("poToken", poToken))
+        }
 
         val request = okhttp3.Request.Builder()
             .url("$ENDPOINT?key=$KEY&prettyPrint=false")
@@ -187,17 +190,17 @@ object PlayerResolver {
      * When the first round is blocked we mint a new visitorData and try the chain once
      * more, because the gate is often tied to the visitor id rather than to the video.
      */
-    fun resolve(videoId: String): Resolved {
+    fun resolve(videoId: String, poToken: String? = null): Resolved {
         val attempts = ArrayList<Attempt>()
 
-        round(videoId, attempts)?.let { return it }
+        round(videoId, attempts, poToken = poToken)?.let { return it }
 
         val blocked = attempts.any {
             it.status.equals("LOGIN_REQUIRED", true) || it.reason.contains("bot", true)
         }
         if (blocked) {
             runCatching { InnerTube.freshVisitor() }
-            round(videoId, attempts, round = 2)?.let { return it }
+            round(videoId, attempts, round = 2, poToken = poToken)?.let { return it }
         }
 
         val report = buildString {
@@ -214,14 +217,19 @@ object PlayerResolver {
         throw UnavailableException("unavailable", report)
     }
 
-    private fun round(videoId: String, attempts: MutableList<Attempt>, round: Int = 1): Resolved? {
+    private fun round(
+        videoId: String,
+        attempts: MutableList<Attempt>,
+        round: Int = 1,
+        poToken: String? = null
+    ): Resolved? {
         for ((index, client) in clients.withIndex()) {
             if (index > 0) {
                 // Small backoff between clients so a rejected identity is not hammered.
                 runCatching { Thread.sleep(350L * index) }
             }
 
-            val json = runCatching { request(client, videoId) }.getOrNull()
+            val json = runCatching { request(client, videoId, poToken) }.getOrNull()
             if (json == null) {
                 attempts.add(Attempt(client.name + "#" + round, "NO_RESPONSE", ""))
                 continue
