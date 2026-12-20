@@ -239,6 +239,32 @@ object InnerTube {
         return null
     }
 
+    /** Related videos for a watch page, from the /next endpoint. */
+    fun related(videoId: String): List<VideoItem> {
+        val body = JSONObject().put("context", context()).put("videoId", videoId)
+        val json = post("next", body) ?: return emptyList()
+        val found = ArrayList<JSONObject>()
+        collectVideos(json, found)
+        if (found.isNotEmpty()) {
+            return found.mapNotNull { video ->
+                val id = video.optString("videoId")
+                if (id.length != 11) return@mapNotNull null
+                VideoItem(
+                    id = id,
+                    title = textOf(video, "title"),
+                    channel = textOf(video, "longBylineText").ifBlank { textOf(video, "ownerText") },
+                    channelAvatar = null,
+                    views = parseCount(textOf(video, "viewCountText")),
+                    uploaded = textOf(video, "publishedTimeText").ifBlank { null },
+                    uploadedAt = 0L,
+                    duration = parseDuration(video.optJSONObject("lengthText")?.optString("simpleText").orEmpty()),
+                    thumbnail = thumbOf(video)
+                )
+            }
+        }
+        return lockupItems(json)
+    }
+
     /** browse endpoint: kiosk rows, channel uploads, podcasts, live. */
     fun browse(browseId: String, params: String? = null, continuation: String? = null): Page {
         val body = JSONObject().put("context", context())

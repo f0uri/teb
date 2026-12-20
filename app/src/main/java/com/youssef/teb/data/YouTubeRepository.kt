@@ -159,15 +159,45 @@ object YouTubeRepository {
             thumbnail = runCatching { info?.let { bestImage(it.thumbnails) } }.getOrNull()
                 ?: direct?.thumbnail
         )
+        val newPipeRelated = info?.relatedItems
+            ?.filterIsInstance<StreamInfoItem>()
+            ?.map(::toItem)
+            .orEmpty()
+        val related = newPipeRelated.ifEmpty {
+            runCatching { InnerTube.related(videoId) }.getOrDefault(emptyList())
+        }
+
+        var comments = emptyList<CommentItem>()
+        var commentsError: String? = null
+        runCatching { comments = comments(videoId) }.onFailure {
+            commentsError = it.message ?: it::class.java.simpleName
+        }
+
         VideoDetail(
             item = item,
             description = runCatching { info?.description?.content.orEmpty() }.getOrDefault(""),
             options = options,
-            related = info?.relatedItems
-                ?.filterIsInstance<StreamInfoItem>()
-                ?.map(::toItem)
-                .orEmpty()
+            related = related,
+            comments = comments,
+            commentsError = commentsError
         )
+    }
+
+    /** Comments through NewPipe's comments extractor (InnerTube moved them behind a payload store). */
+    private fun comments(videoId: String): List<CommentItem> {
+        val extractor = service.getCommentsExtractor("https://www.youtube.com/watch?v=$videoId")
+        extractor.fetchPage()
+        val info = extractor.commentsInfo
+        return info.items.mapNotNull { comment ->
+            val text = comment.content?.content.orEmpty()
+            if (text.isBlank()) return@mapNotNull null
+            CommentItem(
+                author = comment.uploaderName.orEmpty(),
+                text = text,
+                likes = comment.likeCount,
+                age = comment.textualUploadDate
+            )
+        }
     }
 
     private fun heightOf(resolution: String?): Int {

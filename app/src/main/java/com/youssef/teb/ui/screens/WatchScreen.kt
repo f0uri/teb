@@ -58,6 +58,7 @@ import com.youssef.teb.ui.components.LoadingBox
 import com.youssef.teb.ui.components.Pressable
 import com.youssef.teb.ui.components.SectionHeader
 import com.youssef.teb.ui.components.VideoRow
+import com.youssef.teb.ui.arabicDigits
 import com.youssef.teb.ui.formatClock
 import com.youssef.teb.ui.metaLine
 import com.youssef.teb.ui.formatViews
@@ -190,7 +191,32 @@ fun WatchScreen(vm: AppViewModel, videoId: String, onBack: () -> Unit, onOpen: (
                     }
                 }
                 item { Divider() }
-                item { SectionHeader("التعليقات", "غير متاح في هذا الإصدار") }
+                item {
+                    SectionHeader(
+                        text = "التعليقات",
+                        trailing = if (detail.comments.isEmpty()) {
+                            "٠"
+                        } else {
+                            arabicDigits(detail.comments.size.toString())
+                        }
+                    )
+                }
+                if (detail.comments.isEmpty()) {
+                    item {
+                        Text(
+                            text = detail.commentsError?.let { "تعذر تحميل التعليقات: " + it }
+                                ?: "لا توجد تعليقات على هذا الفيديو",
+                            color = p.dim,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                        )
+                    }
+                } else {
+                    items(detail.comments) { comment ->
+                        CommentRow(comment)
+                    }
+                }
                 item { Divider() }
                 item { SectionHeader("التالي") }
                 items(detail.related, key = { it.id }) { item ->
@@ -364,6 +390,46 @@ private fun CopyReportButton(report: String) {
                 .padding(horizontal = 16.dp, vertical = 9.dp)
         ) {
             Text(if (copied) "تم النسخ" else "نسخ التقرير", color = p.text, fontSize = 13.sp)
+        }
+    }
+}
+
+@Composable
+private fun CommentRow(comment: com.youssef.teb.data.CommentItem) {
+    val p = LocalYt.current
+    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(p.chip),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = comment.author.take(1).ifBlank { "؟" },
+                    color = p.dim,
+                    fontSize = 11.sp
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = comment.author.ifBlank { "مستخدم" },
+                color = p.dim,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
+            )
+            val age = comment.age
+            if (!age.isNullOrBlank()) {
+                Spacer(Modifier.width(6.dp))
+                Text(text = arabicDigits(age), color = p.dim, fontSize = 11.sp)
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(text = comment.text, color = p.text, fontSize = 13.sp, lineHeight = 19.sp)
+        if (comment.likes > 0) {
+            Spacer(Modifier.height(6.dp))
+            Text(text = formatViews(comment.likes), color = p.dim, fontSize = 11.sp)
         }
     }
 }

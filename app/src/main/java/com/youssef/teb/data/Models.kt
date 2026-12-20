@@ -21,11 +21,20 @@ data class StreamOption(
     val userAgent: String? = null
 )
 
+data class CommentItem(
+    val author: String,
+    val text: String,
+    val likes: Long,
+    val age: String?
+)
+
 data class VideoDetail(
     val item: VideoItem,
     val description: String,
     val options: List<StreamOption>,
-    val related: List<VideoItem>
+    val related: List<VideoItem>,
+    val comments: List<CommentItem> = emptyList(),
+    val commentsError: String? = null
 )
 
 data class Page(val items: List<VideoItem>, val next: Any?)
