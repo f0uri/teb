@@ -134,7 +134,7 @@ fun WatchScreen(vm: AppViewModel, videoId: String, onBack: () -> Unit, onOpen: (
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 item {
-                    PlayerBlock(onBack = onBack)
+                    PlayerBlock(videoId = videoId, onBack = onBack)
                 }
                 // Anything that stopped playback is shown here, with the raw per-client
                 // report and a one-tap copy so it can be sent back verbatim.
@@ -254,7 +254,7 @@ fun WatchScreen(vm: AppViewModel, videoId: String, onBack: () -> Unit, onOpen: (
 }
 
 @Composable
-private fun PlayerBlock(onBack: () -> Unit) {
+private fun PlayerBlock(videoId: String, onBack: () -> Unit) {
     val p = LocalYt.current
     Box(
         modifier = Modifier
@@ -266,7 +266,7 @@ private fun PlayerBlock(onBack: () -> Unit) {
             // The real youtube.com player: the session lives in the app's cookie store, and
             // assets/adblock.js removes the ads. The native player stays available in settings.
             com.youssef.teb.player.YouTubeWebView(
-                videoId = state?.detail?.item?.id ?: videoId,
+                videoId = videoId,
                 modifier = Modifier.fillMaxSize()
             )
         } else {

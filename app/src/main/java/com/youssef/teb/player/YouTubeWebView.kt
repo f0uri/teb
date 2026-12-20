@@ -26,9 +26,11 @@ import androidx.compose.ui.viewinterop.AndroidView
  * urls on the device. The web player is the same player the site ships, so it works the
  * way the site works; the only thing added on top is ad removal (assets/adblock.js).
  *
- * Sign-in happens inside this WebView once and the session stays in the app's cookie
- * store, so history, subscriptions and likes are the real account's. No credential ever
- * leaves the device and the app never touches the Google account itself.
+ * Playback needs no account. Sign-in inside a WebView is a different matter: Google refuses
+ * it there ("this browser or app may not be secure"), so the web player is shipped as an
+ * anonymous playback path. A real account would need a TV device-code flow or imported
+ * cookies, which this build does not do. Nothing about a Google account is handled here and
+ * no credential ever leaves the device.
  */
 object WebPlayerMode {
     /** True when the watch screen should host the web player instead of the native one. */
