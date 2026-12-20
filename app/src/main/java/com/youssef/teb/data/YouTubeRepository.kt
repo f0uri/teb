@@ -81,7 +81,7 @@ object YouTubeRepository {
             extractor.fetchPage()
             extractor.initialPage
         } else {
-            extractor.getPage(token)
+            extractor.getPage(token as org.schabi.newpipe.extractor.Page)
         }
         Page(page.items.filterIsInstance<StreamInfoItem>().map(::toItem), page.nextPage)
     }
