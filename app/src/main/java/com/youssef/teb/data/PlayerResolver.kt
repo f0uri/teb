@@ -281,14 +281,15 @@ object PlayerResolver {
     fun resolve(videoId: String, poToken: String? = null): Resolved {
         val attempts = ArrayList<Attempt>()
 
-        round(videoId, attempts, poToken = poToken)?.let { return it }
+        round(videoId, attempts, poToken = poToken)?.let { return it.withSabr(videoId, poToken) }
 
         val blocked = attempts.any {
             it.status.equals("LOGIN_REQUIRED", true) || it.reason.contains("bot", true)
         }
         if (blocked) {
             runCatching { InnerTube.freshVisitor() }
-            round(videoId, attempts, round = 2, poToken = poToken)?.let { return it }
+            round(videoId, attempts, round = 2, poToken = poToken)
+                ?.let { return it.withSabr(videoId, poToken) }
         }
 
         val report = buildString {
@@ -303,6 +304,34 @@ object PlayerResolver {
 
         if (blocked) throw BlockedException("blocked", report)
         throw UnavailableException("unavailable", report)
+    }
+
+    /**
+     * SABR always runs on the ANDROID_VR identity.
+     *
+     * The streamer endpoint only answers a client id that matches the response that produced
+     * the streaming url, and 28 is the identity that measured non-zero segments in
+     * tools/sabr-probe/README.md. Inheriting whichever client happened to answer first is what
+     * produced "0 segments (IOS, clientId=5)" on the device, so the plan is rebuilt here with
+     * ANDROID_VR unless ANDROID_VR is already the client that resolved the video.
+     */
+    private fun Resolved.withSabr(videoId: String, poToken: String?): Resolved {
+        val direct = options.filter { it.sabr == null }
+        val existing = options.firstOrNull { it.sabr != null }
+        val sabr = if (client == "ANDROID_VR" && existing != null) {
+            listOf(existing)
+        } else {
+            sabrOnAndroidVr(videoId, poToken).ifEmpty { listOfNotNull(existing) }
+        }
+        return copy(options = direct + sabr)
+    }
+
+    private fun sabrOnAndroidVr(videoId: String, poToken: String?): List<StreamOption> {
+        val client = clients.first { it.name == "ANDROID_VR" }
+        val json = runCatching { request(client, videoId, poToken) }.getOrNull() ?: return emptyList()
+        val status = json.optJSONObject("playabilityStatus")?.optString("status").orEmpty()
+        if (status != "OK") return emptyList()
+        return sabrOption(json, client, poToken)?.let { listOf(it) } ?: emptyList()
     }
 
     private fun round(
