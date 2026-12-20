@@ -40,6 +40,7 @@ sealed interface Route {
 fun AppRoot(vm: AppViewModel) {
     val context = LocalContext.current
     val settings = remember { Settings(context) }
+    com.youssef.teb.player.WebPlayerMode.enabled = settings.webPlayer
 
     TebTheme(dark = settings.dark) {
         val p = LocalYt.current

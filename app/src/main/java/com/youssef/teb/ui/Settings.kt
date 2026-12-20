@@ -15,10 +15,20 @@ class Settings(context: Context) {
         private set
     var haptics by mutableStateOf(prefs.getBoolean("haptics", true))
         private set
+    /** Watch screen hosts the real youtube.com player instead of the native one. */
+    var webPlayer by mutableStateOf(prefs.getBoolean("web_player", true))
+        private set
 
     init {
         Feedback.sound = sound
         Feedback.haptics = haptics
+        com.youssef.teb.player.WebPlayerMode.enabled = webPlayer
+    }
+
+    fun updateWebPlayer(value: Boolean) {
+        webPlayer = value
+        com.youssef.teb.player.WebPlayerMode.enabled = value
+        prefs.edit().putBoolean("web_player", value).apply()
     }
 
     fun updateDark(value: Boolean) {

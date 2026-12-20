@@ -146,7 +146,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                                 " formats=" + sabr.formats.size
                         )
                     }
-                    PlayerHolder.play(getApplication<Application>(), detail.item, detail.options)
+                    if (!com.youssef.teb.player.WebPlayerMode.enabled) {
+                        PlayerHolder.play(getApplication<Application>(), detail.item, detail.options)
+                    }
                 }
             }.onFailure { failure ->
                 watch = WatchState(

@@ -262,17 +262,26 @@ private fun PlayerBlock(onBack: () -> Unit) {
             .aspectRatio(16f / 9f)
             .background(Color.Black)
     ) {
-        AndroidView(
-            factory = { ctx ->
-                PlayerView(ctx).apply {
-                    useController = false
-                    player = PlayerHolder.player()
-                }
-            },
-            update = { view -> view.player = PlayerHolder.player() },
-            onRelease = { view -> view.player = null },
-            modifier = Modifier.fillMaxSize()
-        )
+        if (com.youssef.teb.player.WebPlayerMode.enabled) {
+            // The real youtube.com player: the session lives in the app's cookie store, and
+            // assets/adblock.js removes the ads. The native player stays available in settings.
+            com.youssef.teb.player.YouTubeWebView(
+                videoId = state?.detail?.item?.id ?: videoId,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            AndroidView(
+                factory = { ctx ->
+                    PlayerView(ctx).apply {
+                        useController = false
+                        player = PlayerHolder.player()
+                    }
+                },
+                update = { view -> view.player = PlayerHolder.player() },
+                onRelease = { view -> view.player = null },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
