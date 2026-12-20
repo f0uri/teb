@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.youssef.teb.data.PlaybackBlockedException
+import com.youssef.teb.data.PlaybackUnavailableException
 import com.youssef.teb.data.StreamOption
 import com.youssef.teb.data.VideoDetail
 import com.youssef.teb.data.VideoItem
@@ -32,7 +34,7 @@ data class SearchState(
 data class WatchState(
     val loading: Boolean = true,
     val detail: VideoDetail? = null,
-    val error: Boolean = false
+    val error: String? = null
 )
 
 data class ShortsState(
@@ -90,8 +92,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (best != null) {
                     PlayerHolder.play(getApplication<Application>(), detail.item, best)
                 }
-            }.onFailure {
-                watch = WatchState(loading = false, detail = null, error = true)
+            }.onFailure { failure ->
+                watch = WatchState(
+                    loading = false,
+                    detail = null,
+                    error = (failure as? PlaybackBlockedException)?.message
+                        ?: (failure as? PlaybackUnavailableException)?.message
+                        ?: "تعذر تشغيل الفيديو. تحقق من الاتصال ثم أعد المحاولة."
+                )
             }
         }
     }

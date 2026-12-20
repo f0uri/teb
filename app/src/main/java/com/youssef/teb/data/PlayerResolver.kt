@@ -1,0 +1,236 @@
+package com.youssef.teb.data
+
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+
+/**
+ * Resolves direct (non-ciphered) stream URLs for a video.
+ *
+ * YouTube gates playback per client identity. We ask one client at a time and take the
+ * first answer that comes back playable: ANDROID_VR, then IOS, then TVHTML5. All three
+ * return plain `url` fields (no signatureCipher), which ExoPlayer can read as-is.
+ *
+ * Adaptive video + adaptive audio are preferred (1080p down), muxed formats are the
+ * last resort.
+ */
+object PlayerResolver {
+
+    private const val KEY = "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8"
+    private const val ENDPOINT = "https://www.youtube.com/youtubei/v1/player"
+    private val JSON = "application/json".toMediaType()
+
+    /** The user's network is being asked to prove it is not a bot. */
+    class BlockedException(message: String) : Exception(message)
+
+    class UnavailableException(message: String) : Exception(message)
+
+    data class Resolved(
+        val title: String,
+        val channel: String,
+        val durationSeconds: Long,
+        val thumbnail: String?,
+        val options: List<StreamOption>
+    )
+
+    private class Client(
+        val name: String,
+        val version: String,
+        val headerId: String,
+        val userAgent: String,
+        val context: JSONObject
+    )
+
+    private fun client(
+        name: String,
+        version: String,
+        headerId: String,
+        userAgent: String,
+        configure: JSONObject.() -> Unit
+    ): Client {
+        val client = JSONObject()
+            .put("clientName", name)
+            .put("clientVersion", version)
+            .put("hl", "ar")
+            .put("gl", "MA")
+        client.configure()
+        return Client(name, version, headerId, userAgent, client)
+    }
+
+    private val clients: List<Client> by lazy {
+        listOf(
+            client(
+                name = "ANDROID_VR",
+                version = "1.65.10",
+                headerId = "28",
+                userAgent = "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12; GB) gzip"
+            ) {
+                put("androidSdkVersion", 32)
+                put("deviceMake", "Oculus")
+                put("deviceModel", "Quest 3")
+                put("osName", "Android")
+                put("osVersion", "12")
+            },
+            client(
+                name = "IOS",
+                version = "20.10.4",
+                headerId = "5",
+                userAgent = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
+            ) {
+                put("deviceMake", "Apple")
+                put("deviceModel", "iPhone16,2")
+                put("osName", "iPhone")
+                put("osVersion", "18.3.2.22D82")
+            },
+            client(
+                name = "TVHTML5",
+                version = "7.20241201.18.00",
+                headerId = "7",
+                userAgent = "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/25.lts.1 (unlike Gecko) v8/8.8.278.8-jit gles Starboard/17"
+            ) {
+                put("platform", "TV")
+            }
+        )
+    }
+
+    private fun request(client: Client, videoId: String): JSONObject? {
+        val body = JSONObject()
+            .put("context", JSONObject().put("client", client.context))
+            .put("videoId", videoId)
+            .put("contentCheckOk", true)
+            .put("racyCheckOk", true)
+
+        val request = okhttp3.Request.Builder()
+            .url("$ENDPOINT?key=$KEY&prettyPrint=false")
+            .post(body.toString().toRequestBody(JSON))
+            .header("Content-Type", "application/json")
+            .header("X-YouTube-Client-Name", client.headerId)
+            .header("X-YouTube-Client-Version", client.version)
+            .header("User-Agent", client.userAgent)
+            .header("Accept-Language", "ar,en;q=0.8")
+            .header("Origin", "https://www.youtube.com")
+            .build()
+
+        return YouTubeHttp.client.newCall(request).execute().use { response ->
+            val text = response.body?.string() ?: return@use null
+            if (text.isBlank()) return@use null
+            runCatching { JSONObject(text) }.getOrNull()
+        }
+    }
+
+    private fun optionsOf(json: JSONObject): List<StreamOption> {
+        val streaming = json.optJSONObject("streamingData") ?: return emptyList()
+        val adaptive = streaming.optJSONArray("adaptiveFormats")
+        val muxed = streaming.optJSONArray("formats")
+
+        var bestAudio: String? = null
+        var bestAudioBitrate = -1
+        val byHeight = LinkedHashMap<Int, Pair<String, Int>>()
+
+        if (adaptive != null) {
+            for (index in 0 until adaptive.length()) {
+                val format = adaptive.optJSONObject(index) ?: continue
+                val url = format.optString("url").takeIf { it.isNotBlank() } ?: continue
+                val mime = format.optString("mimeType")
+                val bitrate = format.optInt("bitrate", 0)
+                when {
+                    mime.startsWith("audio/") -> {
+                        if (bitrate > bestAudioBitrate) {
+                            bestAudioBitrate = bitrate
+                            bestAudio = url
+                        }
+                    }
+                    mime.startsWith("video/") -> {
+                        val height = format.optInt("height", 0)
+                        if (height <= 0 || height > 1080) continue
+                        val previous = byHeight[height]
+                        if (previous == null || bitrate > previous.second) {
+                            byHeight[height] = url to bitrate
+                        }
+                    }
+                }
+            }
+        }
+
+        val out = ArrayList<StreamOption>()
+        if (bestAudio != null) {
+            for ((height, entry) in byHeight) {
+                out.add(StreamOption("${height}p", entry.first, bestAudio, null, height))
+            }
+        }
+        if (muxed != null) {
+            for (index in 0 until muxed.length()) {
+                val format = muxed.optJSONObject(index) ?: continue
+                val url = format.optString("url").takeIf { it.isNotBlank() } ?: continue
+                val height = format.optInt("height", 0)
+                if (height <= 0 || height > 1080) continue
+                if (out.any { it.height == height }) continue
+                out.add(StreamOption("${height}p", null, null, url, height))
+            }
+        }
+        return out.sortedByDescending { it.height }
+    }
+
+    /**
+     * Asks the clients in order. Throws [BlockedException] when every client answered
+     * with a bot check, [UnavailableException] when the video itself is not playable.
+     */
+    fun resolve(videoId: String): Resolved {
+        var blockedReason: String? = null
+        var unavailableReason: String? = null
+        var lastError: String? = null
+
+        for ((index, client) in clients.withIndex()) {
+            if (index > 0) {
+                // Small backoff between clients so a rejected identity is not hammered.
+                runCatching { Thread.sleep(350L * index) }
+            }
+            val json = runCatching { request(client, videoId) }.getOrElse { error ->
+                lastError = error.message
+                null
+            } ?: continue
+
+            val status = json.optJSONObject("playabilityStatus")?.optString("status").orEmpty()
+            if (status != "OK") {
+                val reason = json.optJSONObject("playabilityStatus")?.optString("reason").orEmpty()
+                if (status.equals("LOGIN_REQUIRED", true) || reason.contains("bot", true)) {
+                    blockedReason = reason
+                } else if (status.equals("UNPLAYABLE", true) || status.equals("ERROR", true)) {
+                    unavailableReason = reason
+                } else if (reason.isNotBlank()) {
+                    blockedReason = reason
+                }
+                continue
+            }
+
+            val options = optionsOf(json)
+            if (options.isEmpty()) {
+                lastError = "no stream"
+                continue
+            }
+
+            val details = json.optJSONObject("videoDetails")
+            val thumbnails = details?.optJSONObject("thumbnail")?.optJSONArray("thumbnails")
+            val thumbnail = if (thumbnails != null && thumbnails.length() > 0) {
+                thumbnails.optJSONObject(thumbnails.length() - 1)?.optString("url")
+            } else {
+                null
+            }
+            return Resolved(
+                title = details?.optString("title").orEmpty(),
+                channel = details?.optString("author").orEmpty(),
+                durationSeconds = details?.optString("lengthSeconds")?.toLongOrNull() ?: 0L,
+                thumbnail = thumbnail,
+                options = options
+            )
+        }
+
+        if (blockedReason != null) {
+            throw BlockedException(blockedReason)
+        }
+        if (unavailableReason != null) {
+            throw UnavailableException(unavailableReason)
+        }
+        throw UnavailableException(lastError ?: "no answer")
+    }
+}

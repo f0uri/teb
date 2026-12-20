@@ -87,7 +87,14 @@ fun WatchScreen(vm: AppViewModel, videoId: String, onBack: () -> Unit, onOpen: (
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Text("تعذر تشغيل الفيديو", color = p.dim, fontSize = 13.sp)
+                    Text(
+                        text = state?.error ?: "تعذر تشغيل الفيديو",
+                        color = p.dim,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 32.dp)
+                    )
                     Spacer(Modifier.height(12.dp))
                     Pressable(onClick = { vm.openVideo(videoId) }, scale = 0.95f) {
                         Box(

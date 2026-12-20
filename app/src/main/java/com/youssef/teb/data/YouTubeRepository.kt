@@ -95,25 +95,47 @@ object YouTubeRepository {
     }
 
     suspend fun video(videoId: String): VideoDetail = withContext(Dispatchers.IO) {
-        val info = StreamInfo.getInfo(service, "https://www.youtube.com/watch?v=$videoId")
+        // NewPipe gives us the rich metadata (description, related videos). It can fail on
+        // its own when YouTube gates the network, so nothing here is required for playback.
+        val info = runCatching {
+            StreamInfo.getInfo(service, "https://www.youtube.com/watch?v=$videoId")
+        }.getOrNull()
+
+        val resolved = runCatching { PlayerResolver.resolve(videoId) }
+        val options = resolved.getOrNull()?.options?.takeIf { it.isNotEmpty() }
+            ?: info?.let { buildOptions(it) }
+            ?: emptyList()
+
+        if (options.isEmpty()) {
+            val failure = resolved.exceptionOrNull()
+            throw when (failure) {
+                is PlayerResolver.BlockedException -> PlaybackBlockedException()
+                is PlayerResolver.UnavailableException -> PlaybackUnavailableException()
+                else -> PlaybackUnavailableException()
+            }
+        }
+
+        val direct = resolved.getOrNull()
         val item = VideoItem(
             id = videoId,
-            title = info.name.orEmpty(),
-            channel = info.uploaderName.orEmpty(),
-            channelAvatar = runCatching { bestImage(info.uploaderAvatars) }.getOrNull(),
-            views = info.viewCount,
-            uploaded = info.textualUploadDate,
-            uploadedAt = runCatching { info.uploadDate?.instant?.toEpochMilli() ?: 0L }.getOrDefault(0L),
-            duration = info.duration,
-            thumbnail = runCatching { bestImage(info.thumbnails) }.getOrNull()
+            title = info?.name.orEmpty().ifBlank { direct?.title.orEmpty() },
+            channel = info?.uploaderName.orEmpty().ifBlank { direct?.channel.orEmpty() },
+            channelAvatar = runCatching { info?.let { bestImage(it.uploaderAvatars) } }.getOrNull(),
+            views = info?.viewCount ?: 0L,
+            uploaded = info?.textualUploadDate,
+            uploadedAt = runCatching { info?.uploadDate?.instant?.toEpochMilli() ?: 0L }.getOrDefault(0L),
+            duration = info?.duration?.takeIf { it > 0 } ?: (direct?.durationSeconds ?: 0L),
+            thumbnail = runCatching { info?.let { bestImage(it.thumbnails) } }.getOrNull()
+                ?: direct?.thumbnail
         )
         VideoDetail(
             item = item,
-            description = runCatching { info.description?.content.orEmpty() }.getOrDefault(""),
-            options = buildOptions(info),
-            related = info.relatedItems
-                .filterIsInstance<StreamInfoItem>()
-                .map(::toItem)
+            description = runCatching { info?.description?.content.orEmpty() }.getOrDefault(""),
+            options = options,
+            related = info?.relatedItems
+                ?.filterIsInstance<StreamInfoItem>()
+                ?.map(::toItem)
+                .orEmpty()
         )
     }
 
