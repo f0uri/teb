@@ -96,74 +96,13 @@ object YouTubeRepository {
     fun resetHomeFeed(category: String) = HomeFeed.reset(category)
 
     suspend fun home(category: String): Feed = withContext(Dispatchers.IO) {
-        val notes = ArrayList<String>()
-        val seen = HashSet<String>()
-        val out = ArrayList<VideoItem>()
-        val unavailable = HashSet<String>()
-
-        fun addAll(items: List<VideoItem>) {
-            for (item in items) {
-                // A row without a thumbnail or a title renders as a broken card, so skip it.
-                if (item.id.isBlank()) continue
-                if (item.thumbnail.isNullOrBlank()) continue
-                if (item.title.isBlank()) continue
-                if (seen.add(item.id)) out.add(item)
-            }
-        }
-
-        val kioskIds = if (category == CATEGORY_ALL) {
-            listOf(CATEGORY_LIVE, CATEGORY_GAMING, CATEGORY_PODCASTS)
-        } else {
-            listOf(category)
-        }
-
-        val pages = coroutineScope {
-            kioskIds.map { id ->
-                async {
-                    runCatching { kiosk(id).items }.fold(
-                        onSuccess = { items -> Pair(id, items) },
-                        onFailure = { error ->
-                            notes.add("kiosk " + id + " → " + describe(error))
-                            if (error::class.java.simpleName.contains("UnsupportedContentInCountry")) {
-                                unavailable.add(id)
-                            }
-                            Pair(id, emptyList<VideoItem>())
-                        }
-                    )
-                }
-            }.awaitAll()
-        }
-
-        // Interleave the kiosks so the page mixes live, gaming and podcasts.
-        var index = 0
-        while (out.size < 40 && pages.any { index < it.second.size }) {
-            for ((_, items) in pages) {
-                if (index < items.size) addAll(listOf(items[index]))
-            }
-            index++
-        }
-
-        if (out.size < 12) {
-            for (query in topicalQueries()) {
-                if (out.size >= 20) break
-                runCatching { search(query, newest = true).items }.fold(
-                    onSuccess = { addAll(it) },
-                    onFailure = { notes.add("search " + query + " → " + describe(it)) }
-                )
-            }
-        }
-
-        if (out.isEmpty()) {
-            // HomeFeed owns the continuation state; prime it and take its first batch.
-            HomeFeed.reset(category)
-            val batch = runCatching { HomeFeed.more(12) }.getOrNull()
-            if (batch != null && batch.items.isNotEmpty()) {
-                batch.report?.let { notes.add(it) }
-                return@withContext Feed(batch.items, notes.joinToString("\n"), unavailable)
-            }
-        }
-
-        Feed(out, notes.joinToString("\n"), unavailable)
+        HomeFeed.reset(category)
+        val batch = runCatching { HomeFeed.more(20) }.getOrNull()
+        Feed(
+            items = batch?.items.orEmpty(),
+            report = batch?.report.orEmpty(),
+            unavailable = emptySet()
+        )
     }
 
     suspend fun search(query: String, newest: Boolean): Page = withContext(Dispatchers.IO) {

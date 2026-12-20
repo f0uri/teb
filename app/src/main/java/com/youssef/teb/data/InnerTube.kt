@@ -156,6 +156,119 @@ object InnerTube {
         return thumbs.optJSONObject(thumbs.length() - 1)?.optString("url")
     }
 
+    /**
+     * Newer responses wrap results in lockupViewModel instead of videoRenderer.
+     * Reads both shapes.
+     */
+    private fun lockupItems(json: JSONObject): List<VideoItem> {
+        val lockups = ArrayList<JSONObject>()
+        collectByKey(json, "lockupViewModel", lockups)
+        val out = ArrayList<VideoItem>(lockups.size)
+        for (lockup in lockups) {
+            val raw = lockup.optString("contentId")
+            val id = if (raw.length == 11 && !raw.startsWith("UC")) raw else ""
+            if (id.isBlank()) continue
+
+            val metadata = lockup.optJSONObject("metadata")?.optJSONObject("lockupMetadataViewModel")
+            val title = metadata?.optJSONObject("title")?.optString("content").orEmpty()
+            val rows = metadata?.optJSONObject("metadata")?.optJSONObject("contentMetadataViewModel")
+                ?.optJSONArray("metadataRows")
+            val texts = ArrayList<String>()
+            if (rows != null) {
+                for (index in 0 until rows.length()) {
+                    val parts = rows.optJSONObject(index)?.optJSONArray("metadataParts") ?: continue
+                    for (part in 0 until parts.length()) {
+                        parts.optJSONObject(part)?.optJSONObject("text")?.optString("content")
+                            ?.takeIf { it.isNotBlank() }
+                            ?.let { texts.add(it) }
+                    }
+                }
+            }
+
+            val sources = lockup.optJSONObject("contentImage")?.optJSONObject("thumbnailViewModel")
+                ?.optJSONObject("image")?.optJSONArray("sources")
+            val thumb = if (sources != null && sources.length() > 0) {
+                sources.optJSONObject(sources.length() - 1)?.optString("url")
+            } else {
+                null
+            }
+
+            out.add(
+                VideoItem(
+                    id = id,
+                    title = title,
+                    channel = texts.getOrNull(0).orEmpty(),
+                    channelAvatar = null,
+                    views = parseCount(texts.getOrNull(1).orEmpty()),
+                    uploaded = texts.getOrNull(2)?.takeIf { it.isNotBlank() },
+                    uploadedAt = 0L,
+                    duration = 0,
+                    thumbnail = thumb
+                )
+            )
+        }
+        return out
+    }
+
+    /** Continuation token from the result container that actually holds the list. */
+    private fun listContinuation(json: JSONObject): String? {
+        val containers = listOf(
+            "richGridRenderer", "secondaryResults", "sectionListRenderer",
+            "gridRenderer", "itemSectionRenderer", "reelShelfRenderer", "shelfRenderer"
+        )
+        for (name in containers) {
+            val found = ArrayList<JSONObject>()
+            collectByKey(json, name, found)
+            for (container in found) {
+                val tokens = ArrayList<JSONObject>()
+                collectByKey(container, "continuationCommand", tokens)
+                for (token in tokens) {
+                    val value = token.optString("token")
+                    if (value.isNotBlank()) return value
+                }
+                val array = container.optJSONArray("continuations") ?: continue
+                for (index in 0 until array.length()) {
+                    val next = array.optJSONObject(index)?.optJSONObject("nextContinuationData")
+                        ?.optString("continuation")
+                    if (!next.isNullOrBlank()) return next
+                }
+            }
+        }
+        return null
+    }
+
+    /** browse endpoint: kiosk rows, channel uploads, podcasts, live. */
+    fun browse(browseId: String, params: String? = null, continuation: String? = null): Page {
+        val body = JSONObject().put("context", context())
+        if (continuation != null) {
+            body.put("continuation", continuation)
+        } else {
+            body.put("browseId", browseId)
+            if (params != null) body.put("params", params)
+        }
+        val json = post("browse", body) ?: return Page(emptyList(), null)
+
+        val found = ArrayList<JSONObject>()
+        collectVideos(json, found)
+        val legacy = found.mapNotNull { video ->
+            val id = video.optString("videoId")
+            if (id.isBlank()) return@mapNotNull null
+            VideoItem(
+                id = id,
+                title = textOf(video, "title"),
+                channel = textOf(video, "ownerText"),
+                channelAvatar = null,
+                views = parseCount(textOf(video, "viewCountText")),
+                uploaded = textOf(video, "publishedTimeText").ifBlank { null },
+                uploadedAt = 0L,
+                duration = parseDuration(video.optJSONObject("lengthText")?.optString("simpleText").orEmpty()),
+                thumbnail = thumbOf(video)
+            )
+        }
+        val items = if (legacy.isNotEmpty()) legacy else lockupItems(json)
+        return Page(items, listContinuation(json))
+    }
+
     /** Search videos. newest = sort by upload date, otherwise relevance. */
     fun search(query: String, newest: Boolean, continuation: String? = null): Page {
         val body = JSONObject().put("context", context())
@@ -190,7 +303,8 @@ object InnerTube {
                 thumbnail = thumbOf(video)
             )
         }
-        return Page(items, nextToken(json))
+        val merged = if (items.isNotEmpty()) items else lockupItems(json)
+        return Page(merged, listContinuation(json))
     }
 
     private fun nextToken(json: JSONObject): String? {
