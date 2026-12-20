@@ -71,7 +71,7 @@ fun YtLogo(modifier: Modifier = Modifier) {
         }
         Spacer(Modifier.width(6.dp))
         Text(
-            text = "YouTube",
+            text = "TEB",
             color = p.text,
             fontSize = 20.sp,
             fontWeight = FontWeight.Medium,

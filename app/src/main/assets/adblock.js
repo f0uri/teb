@@ -56,7 +56,24 @@
     }
   }
 
+  function brand() {
+    // Only the word: YouTube's mark stays exactly as it is. Any text node inside the logo
+    // that reads YouTube is renamed to TEB, and the accessible label follows it.
+    var logo = document.querySelector('ytm-logo, #logo, a#logo, ytd-logo');
+    if (!logo) return;
+    var walker = document.createTreeWalker(logo, NodeFilter.SHOW_TEXT, null);
+    var node;
+    while ((node = walker.nextNode())) {
+      if (/YouTube/i.test(node.nodeValue)) node.nodeValue = node.nodeValue.replace(/YouTube/gi, 'TEB');
+    }
+    var anchor = logo.closest('a') || logo;
+    var label = anchor.getAttribute && anchor.getAttribute('aria-label');
+    if (label && /YouTube/i.test(label)) anchor.setAttribute('aria-label', 'TEB');
+  }
+
   window.__tebAdblock = setInterval(kill, 400);
+  setInterval(brand, 1500);
   kill();
+  brand();
   return 'installed';
 })();
