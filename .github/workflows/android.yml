@@ -21,11 +21,38 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Decode signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.TEB_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.TEB_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.TEB_KEY_ALIAS }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "signing key secret missing; release build will be unsigned" >> $GITHUB_STEP_SUMMARY
+            exit 0
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > "$GITHUB_WORKSPACE/teb-release.jks"
+          {
+            echo "storeFile=teb-release.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEYSTORE_PASSWORD"
+          } > "$GITHUB_WORKSPACE/key.properties"
+
       - name: Build debug APK
         run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Build release APK
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: teb-debug
           path: app/build/outputs/apk/debug/*.apk
+
+      - name: Upload release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: teb-release
+          path: app/build/outputs/apk/release/*.apk
