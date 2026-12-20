@@ -16,8 +16,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // versionCode mirrors the tag: vMAJOR.MINOR.PATCH -> MAJOR*10000 + MINOR*100 + PATCH
-        versionCode = 10000
-        versionName = "1.0.0"
+        versionCode = 10001
+        versionName = "1.0.1"
     }
 
     signingConfigs {
