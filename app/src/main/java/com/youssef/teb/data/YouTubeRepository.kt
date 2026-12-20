@@ -56,7 +56,7 @@ object YouTubeRepository {
         if (category != CATEGORY_ALL) {
             return runCatching { kiosk(category).items }.getOrDefault(emptyList())
         }
-        val ids = listOf(CATEGORY_MUSIC, CATEGORY_GAMING, CATEGORY_MOVIES, CATEGORY_LIVE)
+        val ids = listOf(CATEGORY_LIVE, CATEGORY_GAMING, CATEGORY_PODCASTS)
         val lists = coroutineScope {
             ids.map { id ->
                 async { runCatching { kiosk(id).items }.getOrDefault(emptyList()) }
@@ -78,29 +78,20 @@ object YouTubeRepository {
     }
 
     suspend fun search(query: String, newest: Boolean): Page = withContext(Dispatchers.IO) {
+        val viaInnerTube = runCatching { InnerTube.search(query, newest) }.getOrNull()
+        if (viaInnerTube != null && viaInnerTube.items.isNotEmpty()) return@withContext viaInnerTube
+
         val extractor = service.getSearchExtractor(query, listOf("videos"), "")
         extractor.fetchPage()
         val first = extractor.initialPage
-        var items = first.items.filterIsInstance<StreamInfoItem>().map(::toItem)
-        var next = first.nextPage
-        if (newest && next != null) {
-            val second = runCatching { extractor.getPage(next) }.getOrNull()
-            if (second != null) {
-                items = items + second.items.filterIsInstance<StreamInfoItem>().map(::toItem)
-                next = second.nextPage
-            }
-            items = items.sortedByDescending { it.uploadedAt }
-        }
-        Page(items, next)
+        val items = first.items.filterIsInstance<StreamInfoItem>().map(::toItem)
+        Page(if (newest) items.sortedByDescending { it.uploadedAt } else items, first.nextPage)
     }
 
-    suspend fun shorts(): List<VideoItem> = withContext(Dispatchers.IO) {
-        val extractor = service.getSearchExtractor("shorts", listOf("videos"), "")
-        extractor.fetchPage()
-        extractor.initialPage.items
-            .filterIsInstance<StreamInfoItem>()
-            .map(::toItem)
-            .filter { it.duration in 5..61 }
+    suspend fun shorts(token: String? = null): Pair<List<VideoItem>, String?> = withContext(Dispatchers.IO) {
+        val page = runCatching { InnerTube.reels(token) }.getOrNull()
+            ?: return@withContext Pair(emptyList(), null)
+        Pair(page.items, page.token)
     }
 
     suspend fun video(videoId: String): VideoDetail = withContext(Dispatchers.IO) {

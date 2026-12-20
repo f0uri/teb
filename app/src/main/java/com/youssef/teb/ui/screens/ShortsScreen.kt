@@ -90,6 +90,9 @@ fun ShortsScreen(vm: AppViewModel) {
                 if (item != null && PlayerHolder.current?.id != item.id) {
                     vm.playShort(item)
                 }
+                if (pagerState.currentPage >= state.items.size - 2) {
+                    vm.loadMoreShorts()
+                }
             }
 
             VerticalPager(
@@ -97,22 +100,29 @@ fun ShortsScreen(vm: AppViewModel) {
                 modifier = Modifier.fillMaxSize()
             ) { page ->
                 val item = state.items[page]
+                val current = PlayerHolder.current
+                val title = if (current?.id == item.id) current.title else ""
+                val channel = if (current?.id == item.id) current.channel else ""
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(16.dp),
                     verticalArrangement = Arrangement.Bottom
                 ) {
-                    Text(
-                        text = item.title,
-                        color = Color.White,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(item.channel, color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
+                    if (title.isNotBlank()) {
+                        Text(
+                            text = title,
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    if (channel.isNotBlank()) {
+                        Text(channel, color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
+                    }
                 }
             }
 

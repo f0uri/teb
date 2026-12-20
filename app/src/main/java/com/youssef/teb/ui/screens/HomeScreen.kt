@@ -20,10 +20,8 @@ import com.youssef.teb.ui.theme.LocalYt
 
 val HOME_CHIPS = listOf(
     YouTubeRepository.CATEGORY_ALL to "الكل",
-    YouTubeRepository.CATEGORY_MUSIC to "الموسيقى",
     YouTubeRepository.CATEGORY_LIVE to "مباشر",
     YouTubeRepository.CATEGORY_GAMING to "ألعاب",
-    YouTubeRepository.CATEGORY_MOVIES to "أفلام",
     YouTubeRepository.CATEGORY_PODCASTS to "بودكاست"
 )
 

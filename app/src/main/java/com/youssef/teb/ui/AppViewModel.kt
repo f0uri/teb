@@ -37,7 +37,8 @@ data class WatchState(
 
 data class ShortsState(
     val loading: Boolean = false,
-    val items: List<VideoItem> = emptyList()
+    val items: List<VideoItem> = emptyList(),
+    val token: String? = null
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -104,8 +105,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (shorts.loading) return
         shorts = shorts.copy(loading = true)
         viewModelScope.launch {
-            val result = runCatching { YouTubeRepository.shorts() }
-            shorts = ShortsState(loading = false, items = result.getOrDefault(emptyList()))
+            val result = runCatching { YouTubeRepository.shorts(null) }.getOrNull()
+            shorts = ShortsState(
+                loading = false,
+                items = result?.first ?: emptyList(),
+                token = result?.second
+            )
+        }
+    }
+
+    fun loadMoreShorts() {
+        val token = shorts.token ?: return
+        if (shorts.loading) return
+        shorts = shorts.copy(loading = true)
+        viewModelScope.launch {
+            val result = runCatching { YouTubeRepository.shorts(token) }.getOrNull()
+            shorts = shorts.copy(
+                loading = false,
+                items = shorts.items + (result?.first ?: emptyList()),
+                token = result?.second
+            )
         }
     }
 
