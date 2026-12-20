@@ -15,7 +15,7 @@ coil = "3.5.0"
 okhttp = "4.12.1"
 coroutines = "1.11.0"
 # NewPipe Extractor v0.27.2 — commit كامل (2026-12-19)، JitPack build status = ok
-newpipe = "e76654f392ba369199e9bbbed4fcd846cfc3b10d"
+newpipe = "58b8f9469401c3c0c3e11ce3510da6ab9f494d7d"
 junit = "4.13.2"
 androidxJunit = "1.2.1"
 espresso = "3.6.1"
@@ -48,7 +48,7 @@ coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 
-newpipe-extractor = { module = "com.github.TeamNewPipe:NewPipeExtractor", version.ref = "newpipe" }
+newpipe-extractor = { module = "com.github.InfinityLoop1308:PipePipeExtractor", version.ref = "newpipe" }
 
 junit = { module = "junit:junit", version.ref = "junit" }
 androidx-test-ext-junit = { module = "androidx.test.ext:junit", version.ref = "androidxJunit" }
